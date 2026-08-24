@@ -1,0 +1,158 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+  --font-manrope: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-newsreader: Iowan Old Style, Baskerville, "Times New Roman", serif;
+}
+.dark { color-scheme: dark; }
+
+* { border-color: rgb(23 33 28 / 0.1); }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: #f7f8fa;
+  color: #0f172a;
+  font-family: var(--font-manrope), sans-serif;
+}
+.dark body { background: #070a12; color: #e8edf8; }
+
+.paper-grid {
+  background-image: linear-gradient(rgba(23,33,28,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(23,33,28,.035) 1px, transparent 1px);
+  background-size: 34px 34px;
+}
+.dark .paper-grid {
+  background-image: linear-gradient(rgba(255,255,255,.025) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.025) 1px, transparent 1px);
+}
+.hide-scrollbar::-webkit-scrollbar { display: none; }
+.recharts-cartesian-grid-horizontal line { stroke: rgba(100,116,139,.13); }
+
+.aurora-shell {
+  background:
+    radial-gradient(circle at 15% 12%, rgba(56, 189, 248, .18), transparent 28%),
+    radial-gradient(circle at 88% 8%, rgba(139, 92, 246, .14), transparent 24%),
+    radial-gradient(circle at 72% 82%, rgba(59, 130, 246, .09), transparent 30%),
+    #f1f5f9;
+}
+.dark .aurora-shell {
+  background:
+    radial-gradient(circle at 15% 12%, rgba(56, 189, 248, .13), transparent 30%),
+    radial-gradient(circle at 88% 8%, rgba(139, 92, 246, .1), transparent 25%),
+    #070a12;
+}
+.midnight-panel {
+  background:
+    linear-gradient(145deg, rgba(17, 31, 55, .96), rgba(8, 13, 25, .99)),
+    #090d18;
+}
+.glass-panel {
+  border: 1px solid rgba(255,255,255,.7);
+  background: rgba(255,255,255,.62);
+  box-shadow: 0 28px 90px rgba(28, 52, 38, .13), inset 0 1px 0 rgba(255,255,255,.8);
+  backdrop-filter: blur(24px);
+}
+.dark .glass-panel {
+  border-color: rgba(255,255,255,.09);
+  background: rgba(17, 31, 24, .66);
+  box-shadow: 0 28px 90px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.06);
+}
+.gradient-stroke { position: relative; }
+.gradient-stroke::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(130deg, rgba(52,211,153,.75), rgba(250,204,21,.35), rgba(255,255,255,.15));
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+.ticker-track { animation: ticker 24s linear infinite; }
+@keyframes ticker { to { transform: translateX(-50%); } }
+
+@property --glow-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+.glow-conic {
+  background: conic-gradient(
+    from var(--glow-angle),
+    var(--glow-color-1), var(--glow-color-2), var(--glow-color-3),
+    var(--glow-color-4), var(--glow-color-5), var(--glow-color-6),
+    var(--glow-color-7), var(--glow-color-8), var(--glow-color-9),
+    var(--glow-color-10), var(--glow-color-1)
+  );
+  animation: glow-rotate var(--glow-animation-duration, 5s) linear infinite;
+}
+@keyframes glow-rotate { to { --glow-angle: 360deg; } }
+
+.dashboard-shell {
+  color: #e8edf8;
+  background:
+    radial-gradient(circle at 15% -10%, rgba(37, 99, 235, .2), transparent 30%),
+    radial-gradient(circle at 90% 8%, rgba(124, 58, 237, .16), transparent 28%),
+    #070a12;
+}
+.dashboard-shell .glass-panel {
+  height: 100%;
+  border-color: rgba(148, 163, 184, .14);
+  background: linear-gradient(145deg, rgba(18, 25, 42, .96), rgba(10, 15, 27, .98));
+  box-shadow: 0 22px 70px rgba(0, 0, 0, .22), inset 0 1px 0 rgba(255,255,255,.04);
+}
+.dashboard-shell .gradient-stroke::before {
+  background: linear-gradient(130deg, rgba(56, 189, 248, .5), rgba(139, 92, 246, .3), rgba(255,255,255,.05));
+}
+.dashboard-shell .recharts-cartesian-grid-horizontal line { stroke: rgba(148,163,184,.1); }
+.dashboard-shell .recharts-text { fill: #64748b; }
+.dashboard-shell header {
+  background: rgba(11, 18, 32, .84) !important;
+  box-shadow: 0 16px 50px rgba(0, 0, 0, .28);
+}
+.dashboard-shell .midnight-panel { background: linear-gradient(145deg, rgba(14, 26, 48, .98), rgba(8, 13, 25, .99)) !important; }
+.dashboard-shell .text-green-300 { color: rgb(103 232 249) !important; }
+.dashboard-shell .bg-green-300\/15 { background-color: rgb(34 211 238 / .1) !important; }
+.dashboard-shell .dark\:bg-green-300 { background-color: rgb(103 232 249) !important; }
+.dashboard-shell .equal-grid > div,
+.dashboard-shell .equal-grid > div > div { height: 100%; }
+
+/* Unified light/dark surface used by the clean tabbed application. */
+.dark .app-surface { background: #0b0f17 !important; color: #eef2f7; }
+.dark .app-surface .bg-white { background-color: #111827 !important; }
+.dark .app-surface .bg-slate-100 { background-color: #1e293b !important; }
+.dark .app-surface .bg-slate-50 { background-color: #172033 !important; }
+.dark .app-surface .border-slate-100,
+.dark .app-surface .border-slate-200 { border-color: rgb(71 85 105 / .55) !important; }
+.dark .app-surface .text-slate-950,
+.dark .app-surface .text-slate-800,
+.dark .app-surface .text-slate-700 { color: #eef2f7 !important; }
+.dark .app-surface .text-slate-600,
+.dark .app-surface .text-slate-500 { color: #a7b1c2 !important; }
+.dark .app-surface .text-slate-400 { color: #7f8ba0 !important; }
+.dark .app-surface input { color: #eef2f7; background: #111827 !important; }
+.dark .app-surface .dark-chart-grid line { stroke: rgb(71 85 105 / .42); }
+.dark .app-surface .recharts-text { fill: #94a3b8; }
+.dark .app-surface .recharts-cartesian-grid line { stroke: rgb(71 85 105 / .42); }
+.dark .bg-\[\#f7f8fa\] { background-color: #0b0f17 !important; }
+
+/* Draw chart strokes after mount instead of revealing the complete graph at once. */
+.recharts-wrapper .recharts-area-curve,
+.recharts-wrapper .recharts-line-curve:not([stroke-dasharray]) {
+  stroke-dasharray: 6000;
+  stroke-dashoffset: 6000;
+  animation: chart-line-draw 3.2s cubic-bezier(.22, 1, .36, 1) 120ms forwards;
+}
+.recharts-wrapper .recharts-area-area {
+  opacity: 0;
+  animation: chart-area-fill .8s ease-out 2.25s forwards;
+}
+@keyframes chart-line-draw {
+  to { stroke-dashoffset: 0; }
+}
+@keyframes chart-area-fill {
+  to { opacity: 1; }
+}

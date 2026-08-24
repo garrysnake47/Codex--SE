@@ -1,0 +1,51 @@
+import type { AnalystBrief, KeyRatio } from "./types";
+
+type HistoryPoint = { period?: string; value?: number };
+const numeric = (value: unknown) => { const parsed = Number.parseFloat(String(value ?? "").replace(/[^0-9.-]/g, "")); return Number.isFinite(parsed) ? parsed : null; };
+const categoryHistory = (rows: any[], category: string): HistoryPoint[] => rows.find(row => String(row.category).toLowerCase() === category)?.history ?? [];
+const lineHistory = (rows: any[], pattern: RegExp): HistoryPoint[] => rows.find(row => pattern.test(String(row.particular)))?.history ?? [];
+const latest = (history: HistoryPoint[]) => numeric(history[0]?.value);
+
+export function buildAnalystBrief(input: { income?: any; balance?: any; cashFlow?: any; holdings?: any; ratios: KeyRatio[] }): AnalystBrief {
+  const income = input.income?.data ?? {};
+  const balance = input.balance?.data ?? {};
+  const cashFlow = input.cashFlow?.data ?? {};
+  const holdingRows = Array.isArray(input.holdings?.data) ? input.holdings.data : [];
+  const revenue = categoryHistory(income.income_statement ?? [], "revenue");
+  const operatingProfit = categoryHistory(income.income_statement ?? [], "operating_profit");
+  const netProfitHistory = categoryHistory(income.income_statement ?? [], "net_profit");
+  const operatingCashHistory = categoryHistory(cashFlow.cash_flow ?? [], "operating");
+  const years = revenue.length >= 2 ? revenue.length - 1 : null;
+  const newestRevenue = latest(revenue), oldestRevenue = numeric(revenue.at(-1)?.value);
+  const salesCagr = years && newestRevenue && oldestRevenue && newestRevenue > 0 && oldestRevenue > 0 ? (Math.pow(newestRevenue / oldestRevenue, 1 / years) - 1) * 100 : null;
+  const newestOperating = latest(operatingProfit), oldestOperating = numeric(operatingProfit.at(-1)?.value);
+  const opmLatest = newestRevenue && newestOperating != null ? newestOperating / newestRevenue * 100 : null;
+  const oldestOpm = oldestRevenue && oldestOperating != null ? oldestOperating / oldestRevenue * 100 : null;
+  const opmTrend: AnalystBrief["opmTrend"] = opmLatest == null || oldestOpm == null ? "unavailable" : opmLatest > oldestOpm + 1 ? "expanding" : opmLatest < oldestOpm - 1 ? "contracting" : "stable";
+  const ratio = (name: string) => numeric(input.ratios.find(row => row.name === name)?.companyValue);
+  const debt = latest(lineHistory(balance.full_statement ?? [], /^(total )?(borrowings|debt)$/i));
+  const equity = latest(lineHistory(balance.full_statement ?? [], /^(total )?(shareholders'? funds|equity)$/i));
+  const financeCost = latest(lineHistory(income.full_statement ?? [], /finance cost|interest expense/i));
+  const debtToEquity = debt != null && equity ? debt / equity : null;
+  const interestCoverage = newestOperating != null && financeCost ? newestOperating / Math.abs(financeCost) : null;
+  const holding = (category: string) => categoryHistory(holdingRows, category);
+  const promoters = holding("promoters"), pledged = holdingRows.find((row: any) => /pledge|encumber/i.test(String(row.category)))?.history ?? [];
+  const fii = holding("fii"), otherDii = holding("other_dii"), mutualFunds = holding("mutual_funds");
+  const combine = (a: HistoryPoint[], b: HistoryPoint[], index: number) => { const first = numeric(a[index]?.value), second = numeric(b[index]?.value); return first == null && second == null ? null : (first ?? 0) + (second ?? 0); };
+  const fiiHolding = latest(fii), fiiPrevious = numeric(fii[1]?.value), diiHolding = combine(otherDii, mutualFunds, 0), diiPrevious = combine(otherDii, mutualFunds, 1);
+  const netProfit = latest(netProfitHistory), operatingCashFlow = latest(operatingCashHistory);
+  const cashConversion = netProfit && operatingCashFlow != null ? operatingCashFlow / netProfit : null;
+  const evidenceGaps: string[] = [];
+  if (salesCagr == null) evidenceGaps.push("multi-year revenue history");
+  if (debtToEquity == null) evidenceGaps.push("debt-to-equity");
+  if (interestCoverage == null) evidenceGaps.push("interest coverage");
+  if (!pledged.length) evidenceGaps.push("promoter pledge disclosure");
+  if (fiiHolding == null || diiHolding == null) evidenceGaps.push("institutional shareholding trend");
+  if (cashConversion == null) evidenceGaps.push("cash conversion");
+  const roe = ratio("ROE"), roce = ratio("ROCE"), promoterHolding = latest(promoters), promoterPledged = latest(pledged);
+  const hardFail = (salesCagr != null && salesCagr < 8) || (roe != null && roe < 10) || (roce != null && roce < 10) || (debtToEquity != null && debtToEquity > 1) || (interestCoverage != null && interestCoverage < 2) || (promoterPledged != null && promoterPledged > 5) || (cashConversion != null && cashConversion < .65);
+  const allStrong = evidenceGaps.length === 0 && (salesCagr ?? 0) >= 10 && opmTrend !== "contracting" && (roe ?? 0) >= 15 && (roce ?? 0) >= 15 && (debtToEquity ?? 99) < .5 && (interestCoverage ?? 0) > 3 && (promoterHolding ?? 0) >= 40 && (promoterPledged ?? 99) <= 1 && (cashConversion ?? 0) >= .9;
+  const verdict: AnalystBrief["verdict"] = hardFail ? "PASS" : allStrong ? "STRONG BUY" : "WATCHLIST";
+  const biggestReason = verdict === "STRONG BUY" ? `Sales growth is ${salesCagr!.toFixed(1)}% a year, returns on capital are ${roce!.toFixed(1)}%, debt is controlled and operating cash covers reported profit.` : verdict === "PASS" ? (promoterPledged != null && promoterPledged > 5 ? `${promoterPledged.toFixed(1)}% of promoter shares are pledged, which is too high for this screen.` : debtToEquity != null && debtToEquity > 1 ? `Borrowing is ${debtToEquity.toFixed(2)} times shareholder capital, which is too high for a non-financial company.` : cashConversion != null && cashConversion < .65 ? `Operating cash is only ${cashConversion.toFixed(2)} times reported profit, so the earnings are not backed by enough cash.` : salesCagr != null && salesCagr < 8 ? `Sales grew only ${salesCagr.toFixed(1)}% a year across the available history.` : roe != null && roe < 10 ? `The return generated on shareholder money is low at ${roe.toFixed(1)}%.` : roce != null && roce < 10 ? `The return generated from operating capital is low at ${roce.toFixed(1)}%.` : `A verified quality check failed, but the returned source did not expose enough detail to name it more precisely.`) : evidenceGaps.length ? `Keep it on the watchlist because ${evidenceGaps.join(", ")} could not be verified from the returned filings.` : `The verified strengths and weaknesses are balanced, so the business is not yet a clear candidate.`;
+  return { salesCagr, salesYears: years, opmLatest, opmTrend, roe, roce, debtToEquity, interestCoverage, promoterHolding, promoterPledged, fiiHolding, fiiChange: fiiHolding != null && fiiPrevious != null ? fiiHolding - fiiPrevious : null, diiHolding, diiChange: diiHolding != null && diiPrevious != null ? diiHolding - diiPrevious : null, netProfit, operatingCashFlow, cashConversion, verdict, biggestReason, evidenceGaps };
+}
