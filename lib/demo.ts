@@ -36,5 +36,39 @@ export function getDemoAnalysis(instrument = demoInstruments[0]) {
   };
   const news = [{ heading: `${instrument.name}: demo news preview`, summary: "Connect Upstox to load verified instrument-specific articles published during the last seven days.", link: `https://news.google.com/search?q=${encodeURIComponent(instrument.name + " stock")}`, publishedTime: Date.now(), source: "Demo" }];
   const analystBrief = instrument.symbol === "RELIANCE" ? { salesCagr: 9.8, salesYears: 4, opmLatest: 11.3, opmTrend: "stable" as const, roe: 8.94, roce: 10.39, debtToEquity: .42, interestCoverage: 6.1, promoterHolding: 50, promoterPledged: null, fiiHolding: 18.67, fiiChange: -.42, diiHolding: 20.55, diiChange: .37, netProfit: 95610, operatingCashFlow: 178703, cashConversion: 1.87, verdict: "WATCHLIST" as const, biggestReason: "Capital returns are below the preferred 15% threshold and pledge evidence is not verified in demo mode.", evidenceGaps: ["promoter pledge disclosure"] } : instrument.symbol === "INFY" ? { salesCagr: 12.2, salesYears: 4, opmLatest: 21.1, opmTrend: "stable" as const, roe: 31.2, roce: 39.1, debtToEquity: .08, interestCoverage: 28.4, promoterHolding: 14.6, promoterPledged: null, fiiHolding: 31.4, fiiChange: .3, diiHolding: 37.2, diiChange: .5, netProfit: 26800, operatingCashFlow: 31200, cashConversion: 1.16, verdict: "WATCHLIST" as const, biggestReason: "Core financial quality is strong, but promoter pledge evidence is not verified in demo mode.", evidenceGaps: ["promoter pledge disclosure"] } : { salesCagr: 11.1, salesYears: 4, opmLatest: 24.6, opmTrend: "stable" as const, roe: 48.6, roce: 61.2, debtToEquity: .09, interestCoverage: 45.2, promoterHolding: 71.7, promoterPledged: null, fiiHolding: 12.1, fiiChange: -.2, diiHolding: 18.7, diiChange: .4, netProfit: 48100, operatingCashFlow: 52600, cashConversion: 1.09, verdict: "WATCHLIST" as const, biggestReason: "Financial quality is strong, but valuation is elevated and pledge evidence is not verified in demo mode.", evidenceGaps: ["promoter pledge disclosure"] };
-  return buildAnalysis(instrument, candles, undefined, true, { ...demoCompany, news }, analystBrief);
+  const analysis = buildAnalysis(instrument, candles, undefined, true, { ...demoCompany, news }, analystBrief);
+  const longDirection = analysis.score >= 70 ? "Bullish" as const : analysis.score < 48 ? "Bearish" as const : "Neutral" as const;
+  const shortDirection = analysis.indicators.rsi != null && analysis.indicators.rsi > 72 ? "Bearish" as const : analysis.indicators.trend === "Upward" ? "Bullish" as const : "Neutral" as const;
+  return {
+    ...analysis,
+    ruleBased: {
+      verdict: analysis.verdict,
+      summary: analysis.summary,
+      decision: analysis.decision,
+      entryPlan: analysis.entryPlan,
+      positives: analysis.positives,
+      risks: analysis.risks,
+      monitor: analysis.monitor,
+    },
+    ai: {
+      status: "available" as const,
+      generatedAt: new Date().toISOString(),
+      model: "demo-preview",
+      evidenceConfidence: Math.min(75, analysis.confidence),
+      provider: "Demo" as const,
+      usage: { inputTokens: 0, cachedInputTokens: 0, cacheWriteTokens: 0, outputTokens: 0, reasoningTokens: 0, totalTokens: 0 },
+      newsAssessment: {
+        sentiment: "No reliable news" as const,
+        likelyImpact: "Unclear" as const,
+        summary: "Demo mode does not contain verified current articles, so news is excluded from the directional view.",
+        keyEvents: [],
+      },
+      outlook: {
+        shortTerm: { direction: shortDirection, rationale: `The demo trend is ${analysis.indicators.trend.toLowerCase()} and RSI is ${analysis.indicators.rsi?.toFixed(0) ?? "unavailable"}; live news is not included.` },
+        mediumTerm: { direction: analysis.indicators.trend === "Upward" ? "Bullish" as const : "Neutral" as const, rationale: `The price trend and moving-average signal are the main medium-term evidence in this preview.` },
+        longTerm: { direction: longDirection, rationale: `The demo quality score is ${analysis.score}/100, combining price, risk and sample fundamental inputs.` },
+      },
+      limitations: ["Demo prices and fundamentals are illustrative.", "Current news is unavailable in demo mode."],
+    },
+  };
 }

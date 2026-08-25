@@ -129,9 +129,9 @@ function AnimatedScore({ value, duration = 0.2, className }: { value: number, du
     }, [value])
 
     const colors = {
-        negative: "#37ff1a",
-        positive: "#ff1a4b",
-        neutral: "#fff"
+        negative: "#9AA0AA",
+        positive: "#F7F8FA",
+        neutral: "#C7CBD1"
     }
 
     const transforVal = 80

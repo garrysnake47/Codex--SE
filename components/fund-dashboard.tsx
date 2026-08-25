@@ -22,6 +22,7 @@ import {
   CheckCircle2,
   Clock3,
   Eye,
+  ExternalLink,
   Landmark,
   Newspaper,
   PieChart as PieIcon,
@@ -31,27 +32,29 @@ import type { FundAnalysis, FundInstrument } from "@/lib/types";
 import { Badge, Button } from "./ui";
 import { AnimatePresence, motion } from "./motion-primitives";
 import GaugeChart from "./animata/graphs/gauge-chart";
+import { ThemeToggle } from "./theme-toggle";
 
-type Tab = "Overview" | "Chart" | "Score" | "Analyst brief" | "Company & news";
+type Tab = "Overview" | "Chart" | "Score" | "Analyst brief" | "AI usage" | "Company & news";
 const tabs: Tab[] = [
   "Overview",
   "Chart",
   "Score",
   "Analyst brief",
+  "AI usage",
   "Company & news",
 ];
 const ranges = { "1Y": 366, "3Y": 1096, "5Y": 1830, "10Y": 3660 } as const;
 const COLORS = [
-  "#2563eb",
-  "#0d9488",
-  "#7c3aed",
-  "#ea580c",
-  "#db2777",
-  "#64748b",
-  "#16a34a",
-  "#ca8a04",
-  "#0891b2",
-  "#9333ea",
+  "var(--chart-1)",
+  "var(--chart-2)",
+  "var(--chart-3)",
+  "var(--chart-4)",
+  "var(--chart-5)",
+  "var(--chart-6)",
+  "var(--chart-7)",
+  "var(--chart-8)",
+  "var(--chart-9)",
+  "var(--chart-10)",
 ];
 const fmt = (n: number | null) =>
   n == null ? "Unavailable" : `${n >= 0 ? "+" : ""}${n.toFixed(1)}%`;
@@ -67,7 +70,8 @@ const Panel = ({
     whileInView={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
     viewport={{ once: true, amount: 0.02, margin: "100px 0px" }}
     transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
-    className={`rounded-3xl border border-slate-200 bg-white ${className}`}
+    whileHover={{ y: -3, scale: 1.002 }}
+    className={`analysis-panel rounded-3xl border border-slate-200 bg-white ${className}`}
   >
     {children}
   </motion.section>
@@ -162,46 +166,55 @@ export function FundDashboard({
     : [
         "No major risk signal crossed the rules used for this report; this does not remove market risk.",
       ];
+  const ai = data.ai?.status === "available" ? data.ai : null;
+  const aiUnavailable = data.ai?.status === "unavailable" ? data.ai : null;
   return (
-    <main className="app-surface min-h-screen bg-[#f7f8fa] text-slate-950">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto max-w-6xl px-5 py-5 sm:px-8">
+    <main className="analysis-surface app-surface min-h-screen text-slate-950">
+      <header className="analysis-header">
+        <div className="mx-auto max-w-6xl px-5 pb-3 pt-4 sm:px-8 sm:pt-5">
           <div className="flex items-center justify-between gap-4">
             <div className="flex min-w-0 items-center gap-3">
               <Button
                 variant="ghost"
                 onClick={onBack}
-                className="h-10 w-10 shrink-0 p-0"
+                className="h-10 w-10 shrink-0 border border-white/10 bg-white/[.06] p-0 text-white hover:bg-white/[.12]"
+                aria-label="Back to investment search"
               >
                 <ArrowLeft size={18} />
               </Button>
               <div className="min-w-0">
-                <h1 className="truncate text-base font-extrabold">
+                <p className="mb-0.5 text-[9px] font-extrabold uppercase tracking-[.2em] text-sky-300">
+                  Mutual fund research
+                </p>
+                <h1 className="truncate text-base font-extrabold text-white sm:text-lg">
                   {data.instrument.name}
                 </h1>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs font-medium text-slate-400">
                   {data.category} · {data.instrument.plan}
                 </p>
               </div>
             </div>
-            <p className="hidden text-right text-xs text-slate-400 sm:block">
-              NAV dated {new Date(data.navDate).toLocaleDateString("en-IN")}
-              <br />
-              Report refreshed{" "}
-              {new Date(data.retrievedAt).toLocaleString("en-IN")}
-            </p>
+            <div className="flex items-center gap-3">
+              <p className="hidden text-right text-[11px] font-medium leading-5 text-slate-400 sm:block">
+                NAV dated {new Date(data.navDate).toLocaleDateString("en-IN")}
+                <br />
+                Report refreshed{" "}
+                {new Date(data.retrievedAt).toLocaleString("en-IN")}
+              </p>
+              <ThemeToggle />
+            </div>
           </div>
-          <nav className="mt-6 flex gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1 sm:w-fit">
+          <nav className="hide-scrollbar mt-4 flex gap-1 overflow-x-auto rounded-2xl border border-white/10 bg-white/[.055] p-1.5 sm:w-fit" aria-label="Fund analysis sections">
             {tabs.map((item) => (
               <button
                 key={item}
                 onClick={() => setTab(item)}
-                className={`relative whitespace-nowrap rounded-lg px-4 py-2 text-sm font-bold ${tab === item ? "text-slate-950" : "text-slate-500"}`}
+                className={`relative whitespace-nowrap rounded-xl px-4 py-2 text-sm font-bold transition ${tab === item ? "text-slate-950" : "text-slate-400 hover:bg-white/[.06] hover:text-white"}`}
               >
                 {tab === item && (
                   <motion.span
                     layoutId="fund-tab"
-                    className="absolute inset-0 rounded-lg bg-white shadow-sm"
+                    className="absolute inset-0 rounded-xl bg-white shadow-[0_8px_22px_rgba(0,0,0,.22)]"
                   />
                 )}
                 <span className="relative">{item}</span>
@@ -232,8 +245,8 @@ export function FundDashboard({
                     {data.summary}
                   </p>
                   <div className="mt-5 flex flex-wrap gap-2">
-                    <Badge className="bg-slate-100 text-slate-600">
-                      Historical NAV evidence
+                    <Badge className={ai ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}>
+                      {ai ? `${ai.provider} AI + verified fund evidence` : "Historical NAV evidence"}
                     </Badge>
                     <Badge className="bg-slate-100 text-slate-600">
                       Not a guaranteed forecast
@@ -343,19 +356,19 @@ export function FundDashboard({
                   {
                     title: "What supports it",
                     Icon: CheckCircle2,
-                    color: "text-emerald-700",
+                    color: "report-heading-positive",
                     items: positives,
                   },
                   {
                     title: "What weakens it",
                     Icon: AlertTriangle,
-                    color: "text-orange-700",
+                    color: "report-heading-negative",
                     items: risks,
                   },
                   {
                     title: "What to watch next",
                     Icon: Eye,
-                    color: "text-blue-700",
+                    color: "report-heading-neutral",
                     items: data.monitor,
                   },
                 ].map((group) => (
@@ -413,17 +426,17 @@ export function FundDashboard({
                         >
                           <stop
                             offset="0"
-                            stopColor="#2563eb"
+                            stopColor="var(--chart-fund)"
                             stopOpacity={0.24}
                           />
                           <stop
                             offset="1"
-                            stopColor="#2563eb"
+                            stopColor="var(--chart-fund)"
                             stopOpacity={0}
                           />
                         </linearGradient>
                       </defs>
-                      <CartesianGrid vertical={false} stroke="#e2e8f0" />
+                      <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
                       <XAxis
                         dataKey="date"
                         minTickGap={45}
@@ -443,7 +456,7 @@ export function FundDashboard({
                       <Area
                         type="monotone"
                         dataKey="nav"
-                        stroke="#2563eb"
+                        stroke="var(--chart-fund)"
                         strokeWidth={2.5}
                         fill="url(#navFill)"
                         isAnimationActive
@@ -566,12 +579,12 @@ export function FundDashboard({
                             >
                               <stop
                                 offset="0"
-                                stopColor="#2563eb"
+                                stopColor="var(--chart-fund)"
                                 stopOpacity={0.22}
                               />
                               <stop
                                 offset="1"
-                                stopColor="#2563eb"
+                                stopColor="var(--chart-fund)"
                                 stopOpacity={0.01}
                               />
                             </linearGradient>
@@ -584,22 +597,22 @@ export function FundDashboard({
                             >
                               <stop
                                 offset="0"
-                                stopColor="#0d9488"
+                                stopColor="var(--chart-benchmark)"
                                 stopOpacity={0.14}
                               />
                               <stop
                                 offset="1"
-                                stopColor="#0d9488"
+                                stopColor="var(--chart-benchmark)"
                                 stopOpacity={0.01}
                               />
                             </linearGradient>
                           </defs>
-                          <CartesianGrid vertical={false} stroke="#cbd5e1" />
+                          <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
                           <XAxis
                             dataKey="date"
                             minTickGap={55}
                             tickFormatter={(date) => new Date(date).toLocaleDateString("en-IN", { month: "short", year: "2-digit" })}
-                            tick={{ fontSize: 11, fill: "#475569" }}
+                            tick={{ fontSize: 11, fill: "#30343B" }}
                           />
                           <YAxis
                             width={72}
@@ -607,7 +620,7 @@ export function FundDashboard({
                             tickFormatter={(value) =>
                               `₹${value >= 10000000 ? `${(value / 10000000).toFixed(1)}Cr` : value >= 100000 ? `${(value / 100000).toFixed(1)}L` : `${Math.round(value / 1000)}k`}`
                             }
-                            tick={{ fontSize: 11, fill: "#475569" }}
+                            tick={{ fontSize: 11, fill: "#30343B" }}
                           />
                           <Tooltip
                             labelFormatter={(date) => new Date(String(date)).toLocaleDateString("en-IN", { month: "long", year: "numeric" })}
@@ -621,7 +634,7 @@ export function FundDashboard({
                             type="monotone"
                             dataKey="fund"
                             name="Historical fund value"
-                            stroke="#2563eb"
+                            stroke="var(--chart-fund)"
                             strokeWidth={3}
                             fill="url(#fundScenarioFill)"
                             activeDot={{ r: 6 }}
@@ -634,7 +647,7 @@ export function FundDashboard({
                             type="monotone"
                             dataKey="fd"
                             name="Market FD estimate"
-                            stroke="#0d9488"
+                            stroke="var(--chart-benchmark)"
                             strokeWidth={2.5}
                             fill="url(#fdScenarioFill)"
                             isAnimationActive
@@ -646,7 +659,7 @@ export function FundDashboard({
                             type="monotone"
                             dataKey="invested"
                             name="Total invested"
-                            stroke="#334155"
+                            stroke="var(--chart-invested)"
                             strokeWidth={2.5}
                             strokeDasharray="7 5"
                             dot={false}
@@ -688,13 +701,11 @@ export function FundDashboard({
                     <p className="font-extrabold">{label} return</p>
                     <Badge
                       className={
-                        value == null
+                        value == null || value === 0
                           ? "bg-slate-100 text-slate-600"
-                          : value >= 12
+                          : value > 0
                             ? "bg-emerald-50 text-emerald-700"
-                            : value >= 8
-                              ? "bg-blue-50 text-blue-700"
-                              : "bg-amber-50 text-amber-700"
+                            : "bg-red-50 text-red-700"
                       }
                     >
                       {fmt(value)}
@@ -773,6 +784,125 @@ export function FundDashboard({
                 therefore gives a live condition and next review window instead
                 of false date precision.
               </p>
+            </motion.div>
+          )}
+          {tab === "AI usage" && (
+            <motion.div
+              key="ai-usage"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              className="space-y-6"
+            >
+              <div>
+                <p className="text-xs font-bold uppercase tracking-[.18em] text-slate-600">
+                  Per-request accounting
+                </p>
+                <h2 className="mt-2 font-display text-4xl sm:text-5xl">
+                  Mutual-fund AI usage
+                </h2>
+                <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-500">
+                  These are the exact counters returned for this fund analysis.
+                  They do not include NAV, peer, allocation, news, or FD data requests.
+                </p>
+              </div>
+              {ai ? (
+                <>
+                  <Panel className="p-6 sm:p-8">
+                    <div className="flex flex-wrap items-start justify-between gap-4">
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-wide text-slate-400">
+                          Total for this fund request
+                        </p>
+                        <p className="mt-2 font-display text-5xl">
+                          {ai.usage.totalTokens.toLocaleString("en-IN")}
+                        </p>
+                        <p className="mt-2 text-sm text-slate-500">
+                          tokens · {ai.model}
+                        </p>
+                      </div>
+                      <Badge className="bg-slate-50 text-slate-700">
+                        {ai.provider} · completed {new Date(ai.generatedAt).toLocaleString("en-IN")}
+                      </Badge>
+                    </div>
+                    <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+                      {[
+                        ["Input", ai.usage.inputTokens, "Fund evidence sent to the model"],
+                        ["Cached input", ai.usage.cachedInputTokens, "Input reused from provider cache"],
+                        ["Cache writes", ai.usage.cacheWriteTokens, "Input written to prompt cache"],
+                        ["Output", ai.usage.outputTokens, "Visible analysis plus reasoning"],
+                        ["Reasoning", ai.usage.reasoningTokens, "Included inside output tokens"],
+                      ].map(([label, value, note]) => (
+                        <section key={label as string} className="rounded-2xl border border-slate-200 p-4">
+                          <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                            {label as string}
+                          </p>
+                          <p className="mt-2 text-2xl font-bold tabular-nums">
+                            {(value as number).toLocaleString("en-IN")}
+                          </p>
+                          <p className="mt-2 text-xs leading-5 text-slate-500">
+                            {note as string}
+                          </p>
+                        </section>
+                      ))}
+                    </div>
+                  </Panel>
+                  <Panel className="p-6 sm:p-8">
+                    <h3 className="text-xl font-bold">Usage is not the fund score</h3>
+                    <p className="mt-2 text-sm leading-6 text-slate-500">
+                      Reasoning tokens show how much internal model processing was used.
+                      They are already included in output tokens and do not indicate whether
+                      the fund is good or bad. Use the separate long-term score for that assessment.
+                    </p>
+                    <p className="mt-3 text-xs font-semibold text-emerald-700">
+                      Request status: successful · no provider token-limit error was returned.
+                    </p>
+                  </Panel>
+                  <Panel className="p-6 sm:p-8">
+                    <h3 className="text-xl font-bold">{ai.provider} account dashboard</h3>
+                    <div className="mt-5 flex flex-wrap gap-3">
+                      {ai.provider === "Groq" ? (
+                        <>
+                          <Button asChild variant="outline"><a href="https://console.groq.com/dashboard" target="_blank" rel="noreferrer">Usage dashboard <ExternalLink size={15} /></a></Button>
+                          <Button asChild variant="outline"><a href="https://console.groq.com/settings/limits" target="_blank" rel="noreferrer">Rate limits <ExternalLink size={15} /></a></Button>
+                        </>
+                      ) : (
+                        <>
+                          <Button asChild variant="outline"><a href="https://platform.openai.com/usage" target="_blank" rel="noreferrer">Usage dashboard <ExternalLink size={15} /></a></Button>
+                          <Button asChild variant="outline"><a href="https://platform.openai.com/settings/organization/limits" target="_blank" rel="noreferrer">Rate limits <ExternalLink size={15} /></a></Button>
+                        </>
+                      )}
+                    </div>
+                  </Panel>
+                </>
+              ) : (
+                <Panel className="border-amber-200 bg-amber-50 p-6 sm:p-8">
+                  <div className="flex items-start gap-3">
+                    <AlertTriangle className="mt-0.5 text-amber-700" size={20} />
+                    <div>
+                      <h3 className="text-xl font-bold">No successful AI fund request</h3>
+                      <p className="mt-2 text-sm leading-6 text-slate-600">
+                        {aiUnavailable?.reason || "This fund report did not call an AI provider, so there are no token counters to show."}
+                      </p>
+                      {aiUnavailable?.debug && (
+                        <div className="ai-debug-panel mt-5">
+                          <p className="text-[10px] font-bold uppercase tracking-[.16em]">Debug details</p>
+                          <dl className="mt-3 grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-5">
+                            <div><dt>Provider</dt><dd>{aiUnavailable.debug.provider}</dd></div>
+                            <div><dt>HTTP status</dt><dd>{aiUnavailable.debug.status ?? "No response"}</dd></div>
+                            <div><dt>Error code</dt><dd>{aiUnavailable.debug.code}</dd></div>
+                            <div><dt>Category</dt><dd>{aiUnavailable.debug.category.replaceAll("_", " ")}</dd></div>
+                            <div><dt>Token-related</dt><dd>{aiUnavailable.debug.tokenRelated ? "Yes" : "No"}</dd></div>
+                          </dl>
+                          {aiUnavailable.debug.detail && <p className="mt-4 text-xs leading-5"><b>Provider detail:</b> {aiUnavailable.debug.detail}</p>}
+                          <p className="mt-4 text-xs leading-5"><b>Next step:</b> {aiUnavailable.debug.nextStep}</p>
+                          <p className="mt-2 text-[10px] leading-4 opacity-70">API keys, authorization headers, and raw provider responses are intentionally not displayed.</p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </Panel>
+              )}
             </motion.div>
           )}
           {tab === "Company & news" && (
@@ -975,7 +1105,7 @@ function PeerPanel({
                   purchaseAllowed: false,
                 })
               }
-              className="group relative overflow-hidden rounded-2xl border border-slate-200 p-5 text-left hover:border-blue-300 hover:shadow-lg"
+              className="group relative overflow-hidden rounded-2xl border border-slate-400 bg-white p-5 text-left transition hover:border-blue-600 hover:bg-blue-50/30 dark:border-slate-600 dark:bg-slate-900 dark:hover:border-sky-400 dark:hover:bg-slate-900"
             >
               <div className="flex justify-between gap-3">
                 <h4 className="line-clamp-2 font-extrabold">{peer.name}</h4>

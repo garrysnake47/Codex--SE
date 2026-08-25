@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { FundAnalysis, FundNavPoint, FundPeriodReturns } from "@/lib/types";
+import { buildAIFundAnalysis } from "@/lib/ai-fund-analysis";
+import { describeAIError, isAIConfigured } from "@/lib/ai-stock-analysis";
 
 type MfHistory = { meta?: { fund_house?: string; scheme_category?: string; scheme_code?: number; scheme_name?: string; isin_growth?: string }; data?: { date?: string; nav?: string }[] };
 const clean = (value: string) => value.toLowerCase().replace(/\b(direct|regular|growth|idcw|plan|option)\b/g, " ").replace(/[^a-z0-9]+/g, " ").trim();
@@ -123,6 +125,41 @@ export async function GET(request: NextRequest) {
       reviewPlan: { now: aboveBoth ? `NAV is above both its 50-day and 200-day averages. A staggered investment can reduce timing risk.` : `NAV is below ${latest.nav < last200 ? "its 200-day average" : "its 50-day average"}; wait for the trend to stabilise or invest only through a staggered plan.`, nextWindow: `Review after the next monthly portfolio disclosure, or when NAV ${aboveBoth ? "falls materially below" : "closes back above"} ₹${(aboveBoth ? last200 : Math.max(last50, last200)).toFixed(2)}. This is a trigger, not a promised date.`, reviewTriggers: [`Annualised 3-year return changes materially from ${periods.threeYear == null ? "the currently unavailable reading" : `${periods.threeYear.toFixed(1)}%`}.`, `Maximum drawdown worsens beyond ${Math.abs(drawdown * 100).toFixed(1)}%.`, "The fund's category, mandate, manager or expense structure changes."] },
       peers, sectors: sectors.sectors, sectorAsOf: sectors.asOf, news, fdRates,
     };
-    return NextResponse.json(result);
+    if (!isAIConfigured()) {
+      return NextResponse.json({
+        ...result,
+        ai: { status: "unavailable", reason: "AI analysis is not configured on the server." },
+      });
+    }
+    try {
+      const ai = await buildAIFundAnalysis(result);
+      if (!ai) return NextResponse.json(result);
+      return NextResponse.json({
+        ...result,
+        verdict: ai.verdict,
+        summary: ai.summary,
+        positives: ai.positives,
+        risks: ai.risks,
+        monitor: ai.monitor,
+        reviewPlan: ai.reviewPlan,
+        ai: {
+          status: ai.status,
+          generatedAt: ai.generatedAt,
+          provider: ai.provider,
+          model: ai.model,
+          evidenceConfidence: ai.evidenceConfidence,
+          usage: ai.usage,
+          newsAssessment: ai.newsAssessment,
+          outlook: ai.outlook,
+          limitations: ai.limitations,
+        },
+      });
+    } catch (error) {
+      const failure = describeAIError(error);
+      return NextResponse.json({
+        ...result,
+        ai: { status: "unavailable", reason: failure.reason, debug: failure.debug },
+      });
+    }
   } catch (error) { return NextResponse.json({ error: error instanceof Error ? error.message : "Could not assemble a verified fund report." }, { status: 502 }); }
 }

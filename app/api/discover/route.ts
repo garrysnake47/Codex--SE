@@ -22,7 +22,12 @@ export async function GET(request: NextRequest) {
       const price = Number(item.price?.actual_price), close = Number(item.price?.close_price);
       return { instrumentKey: row.instrument_key, name: row.short_name || row.name, symbol: row.trading_symbol, exchange: row.exchange === "BSE" ? "BSE" : "NSE", price, changePct: close ? (price / close - 1) * 100 : null };
     }))).filter(Boolean);
-    return NextResponse.json({ results, rankedAt: body?.data?.time_stamp ?? Date.now() });
+    return NextResponse.json({
+      results,
+      rankedAt: body?.data?.time_stamp ?? Date.now(),
+      retrievedAt: new Date().toISOString(),
+      ranking: "Upstox real-time MTF Smartlist",
+    });
   } catch {
     return NextResponse.json({ results: [] });
   }

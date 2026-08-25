@@ -36,10 +36,10 @@ export function LightLines({
     linesOpacity = 0.05,
     lightsOpacity = 0.9,
     speedMultiplier = 1,
-    gradientFrom = "#2462F6",
-    gradientTo = "#5999F8",
-    lightColor = "#fff",
-    lineColor = "#fff",
+    gradientFrom = "#F7F8FA",
+    gradientTo = "#E5E7EB",
+    lightColor = "#9AA0AA",
+    lineColor = "#9AA0AA",
     children,
 }: LightLinesProps) {
     const containerRef = useRef<HTMLDivElement>(null);
