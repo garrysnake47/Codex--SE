@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { buildAnalysis } from "@/lib/analysis";
 import { buildAnalystBrief } from "@/lib/fundamental-brief";
+import { buildAIStockAnalysis, describeAIError, isAIConfigured } from "@/lib/ai-stock-analysis";
 import { getToken, SESSION_COOKIE } from "@/lib/session-store";
 import type { Candle, Instrument } from "@/lib/types";
 
@@ -106,7 +107,53 @@ export async function GET(request: NextRequest) {
       news,
     };
     const analystBrief = buildAnalystBrief({ income: incomeBody, balance: balanceBody, cashFlow: cashFlowBody, holdings: holdingsBody, ratios });
-    return NextResponse.json(buildAnalysis(instrument, candles, quote, false, research, analystBrief));
+    const baseAnalysis = buildAnalysis(instrument, candles, quote, false, research, analystBrief);
+    const ruleBased = {
+      verdict: baseAnalysis.verdict,
+      summary: baseAnalysis.summary,
+      decision: baseAnalysis.decision,
+      entryPlan: baseAnalysis.entryPlan,
+      positives: baseAnalysis.positives,
+      risks: baseAnalysis.risks,
+      monitor: baseAnalysis.monitor,
+    };
+    if (!isAIConfigured()) {
+      return NextResponse.json({ ...baseAnalysis, ruleBased, ai: { status: "unavailable", reason: "AI analysis is not configured on the server." } });
+    }
+    try {
+      const ai = await buildAIStockAnalysis(baseAnalysis);
+      if (!ai) return NextResponse.json({ ...baseAnalysis, ruleBased });
+      return NextResponse.json({
+        ...baseAnalysis,
+        ruleBased,
+        verdict: ai.verdict,
+        summary: ai.summary,
+        decision: ai.decision,
+        entryPlan: ai.entryPlan,
+        positives: ai.positives,
+        risks: ai.risks,
+        monitor: ai.monitor,
+        ai: {
+          status: ai.status,
+          generatedAt: ai.generatedAt,
+          provider: ai.provider,
+          model: ai.model,
+          evidenceConfidence: ai.evidenceConfidence,
+          buyAssessment: ai.buyAssessment,
+          usage: ai.usage,
+          newsAssessment: ai.newsAssessment,
+          outlook: ai.outlook,
+          limitations: ai.limitations,
+        },
+      });
+    } catch (error) {
+      const failure = describeAIError(error);
+      return NextResponse.json({
+        ...baseAnalysis,
+        ruleBased,
+        ai: { status: "unavailable", reason: failure.reason, debug: failure.debug },
+      });
+    }
   } catch {
     return NextResponse.json({ error: "Could not reach Upstox. Please try again." }, { status: 502 });
   }

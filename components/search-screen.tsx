@@ -14,9 +14,26 @@ import { demoInstruments } from "@/lib/demo";
 import { Badge, Button, Input } from "./ui";
 import { AnimatePresence, motion, TextReveal } from "./motion-primitives";
 import { LightLines } from "./ui/light-lines";
+import { ThemeToggle } from "./theme-toggle";
+import { BrandMark } from "./brand-mark";
 
 type Asset = "Stocks" | "Mutual funds";
 type TrendingStock = Instrument & { price?: number; changePct?: number | null };
+
+function timestampLabel(value?: string | number | null) {
+  if (value == null) return "Refreshing now";
+  const numeric = typeof value === "number" ? (value < 1e12 ? value * 1000 : value) : value;
+  const date = new Date(numeric);
+  if (Number.isNaN(date.getTime())) return "Current market session";
+  const today = date.toDateString() === new Date().toDateString();
+  return `${today ? "Updated today" : `Updated ${date.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`}, ${date.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}`;
+}
+
+function navDateLabel(value?: string | null) {
+  if (!value) return "latest published NAVs";
+  const date = new Date(`${value}T00:00:00`);
+  return Number.isNaN(date.getTime()) ? "latest published NAVs" : `NAVs dated ${date.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}`;
+}
 
 export function SearchScreen({
   demo,
@@ -35,18 +52,29 @@ export function SearchScreen({
   const [funds, setFunds] = useState<FundInstrument[]>([]);
   const [trendingStocks, setTrendingStocks] = useState<TrendingStock[]>([]);
   const [trendingFunds, setTrendingFunds] = useState<FundInstrument[]>([]);
+  const [stockAsOf, setStockAsOf] = useState<string | number | null>(null);
+  const [fundNavAsOf, setFundNavAsOf] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
-    if (demo) setTrendingStocks(demoInstruments);
+    if (demo) {
+      setTrendingStocks(demoInstruments);
+      setStockAsOf(null);
+    }
     else
       fetch("/api/discover")
         .then((r) => r.json())
-        .then((body) => setTrendingStocks(body.results ?? []))
+        .then((body) => {
+          setTrendingStocks(body.results ?? []);
+          setStockAsOf(body.rankedAt ?? body.retrievedAt ?? null);
+        })
         .catch(() => setTrendingStocks([]));
     fetch("/api/funds")
       .then((r) => r.json())
-      .then((body) => setTrendingFunds(body.results ?? []))
+      .then((body) => {
+        setTrendingFunds(body.results ?? []);
+        setFundNavAsOf(body.navAsOf ?? null);
+      })
       .catch(() => setTrendingFunds([]));
   }, [demo]);
   useEffect(() => {
@@ -90,55 +118,58 @@ export function SearchScreen({
   }, [query, asset, demo]);
   const showResults = query.trim().length >= 2;
   return (
-    <main className="app-surface relative min-h-screen overflow-hidden bg-[#f7f8fa] px-5 py-6 text-slate-950 sm:px-8">
+    <main className="app-surface relative min-h-screen bg-[#F7F8FA] text-[#18181B]">
       <LightLines
-        gradientFrom="#f7f8fa"
-        gradientTo="#f7f8fa"
-        lightColor="#2563eb"
-        lineColor="#2563eb"
-        linesOpacity={0.02}
-        lightsOpacity={0.12}
+        gradientFrom="#F7F8FA"
+        gradientTo="#F7F8FA"
+        lightColor="#9AA0AA"
+        lineColor="#9AA0AA"
+        linesOpacity={0.01}
+        lightsOpacity={0.05}
         speedMultiplier={0.25}
         className="pointer-events-none opacity-60 dark:opacity-10"
       />
       <motion.nav
-        className="relative mx-auto flex max-w-6xl items-center justify-between"
+        className="sticky top-0 z-40 border-b border-[#30343B] bg-[#18181B] text-[#F7F8FA]"
         initial={{ opacity: 0, y: -12 }}
         animate={{ opacity: 1, y: 0 }}
       >
-        <div className="flex items-center gap-3 text-sm font-extrabold tracking-[.12em]">
-          <motion.span
-            className="grid h-9 w-9 place-items-center rounded-xl bg-blue-600 text-white"
-            initial={{ rotate: -18, scale: 0.7 }}
-            animate={{ rotate: 0, scale: 1 }}
-          >
-            न
-          </motion.span>
-          NIVESH LENS
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4 sm:px-8">
+          <div className="flex items-center gap-3">
+            <motion.div
+              initial={{ rotate: -12, scale: 0.7 }}
+              animate={{ rotate: 0, scale: 1 }}
+            >
+              <BrandMark />
+            </motion.div>
+            <div>
+              <div className="text-sm font-semibold tracking-[-.01em] text-[#F7F8FA]">FinSight</div>
+              <div className="hidden text-xs font-normal text-slate-400 sm:block">See beyond the price</div>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            <Button variant="ghost" onClick={onDisconnect} className="text-xs text-slate-300 hover:bg-white/10 hover:text-white">
+              <X size={15} />
+              <span className="hidden sm:inline">{demo ? "Exit demo" : "Disconnect"}</span>
+            </Button>
+          </div>
         </div>
-        <Button
-          variant="ghost"
-          onClick={onDisconnect}
-          className="text-xs text-slate-500"
-        >
-          <X size={15} />
-          {demo ? "Exit demo" : "Disconnect"}
-        </Button>
       </motion.nav>
-      <section className="relative mx-auto max-w-5xl py-16 text-center sm:py-24">
+      <section className="relative mx-auto max-w-5xl px-5 py-16 text-center sm:px-8 sm:py-24">
         <Badge className="mx-auto mb-5 border border-blue-100 bg-blue-50 text-blue-700">
           <span className="mr-2 h-2 w-2 rounded-full bg-blue-600" />
           {demo ? "Demo data active" : "Live market data connected"}
         </Badge>
-        <h1 className="font-display text-5xl font-medium leading-tight sm:text-7xl">
-          <TextReveal>Choose an investment to study.</TextReveal>
+        <h1 className="mx-auto max-w-3xl font-display text-4xl font-semibold leading-[1.05] tracking-[-.035em] sm:text-6xl">
+          <TextReveal>Choose the next signal to study.</TextReveal>
         </h1>
-        <p className="mx-auto mt-5 max-w-2xl text-sm leading-6 text-slate-500">
+        <p className="mx-auto mt-5 max-w-2xl text-sm font-normal leading-6 text-slate-500">
           Search Indian stocks or mutual funds from one place. Stock reports
           combine live price history, company fundamentals, news and ownership
           data.
         </p>
-        <div className="mx-auto mt-9 flex w-fit rounded-xl bg-slate-100 p-1">
+        <div className="mx-auto mt-8 flex w-fit gap-1 rounded-2xl border border-slate-200 bg-white p-1.5 dark:border-slate-700 dark:bg-slate-900">
           {(["Stocks", "Mutual funds"] as Asset[]).map((item) => (
             <button
               key={item}
@@ -146,14 +177,16 @@ export function SearchScreen({
                 setAsset(item);
                 setQuery("");
               }}
-              className={`relative rounded-lg px-5 py-2.5 text-sm font-extrabold ${asset === item ? "text-slate-950" : "text-slate-500"}`}
+              className={`relative flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-medium transition-colors ${asset === item ? "asset-tab-active" : "text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white"}`}
             >
               {asset === item && (
                 <motion.span
                   layoutId="asset-tab"
-                  className="absolute inset-0 rounded-lg bg-white shadow-sm"
+                  className="absolute inset-0 rounded-xl bg-[#30343B] dark:bg-[#F7F8FA]"
+                  transition={{ type: "spring", stiffness: 420, damping: 30 }}
                 />
               )}
+              <span className="relative">{item === "Stocks" ? <Building2 size={16} /> : <WalletCards size={16} />}</span>
               <span className="relative">{item}</span>
             </button>
           ))}
@@ -172,7 +205,7 @@ export function SearchScreen({
                 ? "Search a company or stock symbol…"
                 : "Search a mutual-fund scheme…"
             }
-            className="h-[72px] rounded-2xl bg-white pl-14 pr-14 text-lg text-slate-950 shadow-[0_16px_50px_rgba(15,23,42,.08)] dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+            className="h-[76px] rounded-xl border-slate-200 bg-white pl-14 pr-14 text-lg font-medium text-slate-950 shadow-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
           />
           {loading && (
             <span className="absolute right-5 top-6 h-5 w-5 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
@@ -183,7 +216,7 @@ export function SearchScreen({
                 initial={{ opacity: 0, y: -6 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -6 }}
-                className="absolute left-0 right-0 top-[78px] z-20 max-h-80 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900"
+                className="absolute left-0 right-0 top-[82px] z-20 max-h-80 overflow-y-auto rounded-xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900"
               >
                 {error ? (
                   <div className="p-5 text-sm font-semibold text-red-600">
@@ -219,8 +252,9 @@ export function SearchScreen({
         {!showResults && (
           <div className="mt-20 grid gap-10 text-left lg:grid-cols-2">
             <Discovery
-              title="Trending stocks"
-              subtitle="Live Upstox-ranked MTF-eligible shares"
+              title={demo ? "Sample stock watchlist" : "Today’s MTF market watch"}
+              subtitle={demo ? "Demonstration companies — not a live ranking" : `${timestampLabel(stockAsOf)} · Real-time Upstox ranking`}
+              method={demo ? "Demo mode uses a fixed set of sample companies so you can explore the reports without credentials." : "Source: Upstox real-time MTF Smartlist. Upstox supplies the ranking and live price; today’s percentage move is calculated against the previous close."}
               icon={TrendingUp}
             >
               {trendingStocks.length ? (
@@ -236,8 +270,9 @@ export function SearchScreen({
               )}
             </Discovery>
             <Discovery
-              title="Trending mutual funds"
-              subtitle="Live direct-growth schemes with the lowest starting amount"
+              title="Current low-entry mutual funds"
+              subtitle={`Direct-growth schemes · ${navDateLabel(fundNavAsOf)}`}
+              method="Source: Upstox mutual-fund instrument master. These are currently purchasable direct-growth schemes sorted by lowest minimum purchase amount — not by popularity or past performance."
               icon={WalletCards}
             >
               {trendingFunds.length ? (
@@ -266,11 +301,13 @@ export function SearchScreen({
 function Discovery({
   title,
   subtitle,
+  method,
   icon: Icon,
   children,
 }: {
   title: string;
   subtitle: string;
+  method: string;
   icon: any;
   children: React.ReactNode;
 }) {
@@ -293,9 +330,10 @@ function Discovery({
           <p className="text-xs text-slate-400">{subtitle}</p>
         </div>
       </div>
-      <div className="mt-5 divide-y divide-slate-100 rounded-3xl border border-slate-200 bg-white px-3">
+      <div className="editorial-list mt-5 divide-y divide-slate-100 px-3">
         {children}
       </div>
+      <p className="mt-3 border-l-2 border-blue-500 pl-3 text-xs leading-5 text-slate-500 dark:text-slate-400">{method}</p>
     </motion.section>
   );
 }
@@ -328,7 +366,9 @@ function StockRow({
           {stock.changePct != null && (
             <small
               className={
-                stock.changePct >= 0 ? "text-emerald-600" : "text-red-600"
+                stock.changePct >= 0
+                  ? "stock-change-value stock-change-positive"
+                  : "stock-change-value stock-change-negative"
               }
             >
               {stock.changePct >= 0 ? "+" : ""}

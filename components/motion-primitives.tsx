@@ -41,7 +41,7 @@ export function Lift({ children, className }: { children: React.ReactNode; class
 
 export function AmbientOrbs({ dark = false }: { dark?: boolean }) {
   return <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
-    <motion.div className={cn("absolute -right-24 -top-24 h-80 w-80 rounded-full blur-3xl", dark ? "bg-violet-500/20" : "bg-violet-300/25")} animate={{ x: [0, -35, 12, 0], y: [0, 28, -12, 0], scale: [1, 1.12, .96, 1] }} transition={{ duration: 14, repeat: Infinity, ease: "easeInOut" }}/>
+    <motion.div className={cn("absolute -right-24 -top-24 h-80 w-80 rounded-full blur-3xl", dark ? "bg-slate-500/10" : "bg-slate-300/15")} animate={{ x: [0, -35, 12, 0], y: [0, 28, -12, 0], scale: [1, 1.12, .96, 1] }} transition={{ duration: 14, repeat: Infinity, ease: "easeInOut" }}/>
     <motion.div className={cn("absolute -bottom-40 -left-28 h-96 w-96 rounded-full blur-3xl", dark ? "bg-amber-300/10" : "bg-amber-300/20")} animate={{ x: [0, 45, 0], y: [0, -28, 0], scale: [1, .92, 1] }} transition={{ duration: 17, repeat: Infinity, ease: "easeInOut" }}/>
   </div>;
 }

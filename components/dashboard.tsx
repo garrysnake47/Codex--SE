@@ -1,5 +1,6 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   Area,
   Bar,
@@ -22,8 +23,10 @@ import {
   CheckCircle2,
   Clock3,
   Eye,
+  ExternalLink,
   Newspaper,
   ShieldAlert,
+  Sparkles,
   TrendingDown,
   TrendingUp,
 } from "lucide-react";
@@ -32,14 +35,16 @@ import { Badge, Button } from "./ui";
 import { compact, money, pct } from "@/lib/utils";
 import { AnimatePresence, motion } from "./motion-primitives";
 import GaugeChart from "./animata/graphs/gauge-chart";
+import { ThemeToggle } from "./theme-toggle";
 
-type Tab = "Overview" | "Chart" | "Score" | "Analyst brief" | "Company & news";
+type Tab = "Overview" | "Chart" | "Score" | "Analyst brief" | "Company & news" | "AI usage";
 const tabs: Tab[] = [
   "Overview",
   "Chart",
   "Score",
   "Analyst brief",
   "Company & news",
+  "AI usage",
 ];
 const periods = {
   "1M": 31,
@@ -49,12 +54,25 @@ const periods = {
   "5Y": 1830,
 } as const;
 const tone: Record<FactorLabel, string> = {
-  Strong: "bg-emerald-50 text-emerald-700",
-  Good: "bg-blue-50 text-blue-700",
-  Neutral: "bg-amber-50 text-amber-700",
-  Weak: "bg-orange-50 text-orange-700",
-  "High Risk": "bg-red-50 text-red-700",
+  Strong: "rating-capsule rating-strong",
+  Good: "rating-capsule rating-good",
+  Neutral: "rating-capsule rating-neutral",
+  Weak: "rating-capsule rating-weak",
+  "High Risk": "rating-capsule rating-high-risk",
 };
+const meterTone: Record<FactorLabel, string> = {
+  Strong: "factor-meter-strong",
+  Good: "factor-meter-good",
+  Neutral: "factor-meter-neutral",
+  Weak: "factor-meter-weak",
+  "High Risk": "factor-meter-high-risk",
+};
+const buyCheckTone = {
+  Supportive: "buy-check-supportive",
+  Mixed: "buy-check-mixed",
+  Weak: "buy-check-weak",
+  Unavailable: "buy-check-unavailable",
+} as const;
 const Panel = ({
   children,
   className = "",
@@ -67,7 +85,8 @@ const Panel = ({
     whileInView={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
     viewport={{ once: true, amount: 0.02, margin: "100px 0px" }}
     transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
-    className={`rounded-3xl border border-slate-200 bg-white ${className}`}
+    whileHover={{ y: -3, scale: 1.002 }}
+    className={`analysis-panel rounded-3xl border border-slate-200 bg-white ${className}`}
   >
     {children}
   </motion.section>
@@ -165,15 +184,49 @@ export function Dashboard({
   const volumeData = chartData
     .slice(-70)
     .map((c) => ({ ...c, volumeLabel: compact(c.volume) }));
-  const decisionTone =
-    data.decision.tone === "positive"
-      ? "border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-100"
-      : data.decision.tone === "negative"
-        ? "border-red-200 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-950/50 dark:text-red-100"
-        : data.decision.tone === "caution"
-          ? "border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-100"
-          : "border-slate-200 bg-slate-50 text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100";
   const brief = data.analystBrief;
+  const ai = data.ai?.status === "available" ? data.ai : null;
+  const buyAssessment = ai?.buyAssessment;
+  const aiEvidenceLabel = ai
+    ? ai.evidenceConfidence >= 75
+      ? "Strong evidence"
+      : ai.evidenceConfidence >= 50
+        ? "Moderate evidence"
+        : "Limited evidence"
+    : null;
+  const aiUnavailable = data.ai?.status === "unavailable" ? data.ai : null;
+  const [decisionView, setDecisionView] = useState<"verified" | "ai">(
+    ai ? "ai" : "verified",
+  );
+  const [showAIErrorPopup, setShowAIErrorPopup] = useState(false);
+  const [retryCountdown, setRetryCountdown] = useState(0);
+  useEffect(() => {
+    setDecisionView(data.ai?.status === "available" ? "ai" : "verified");
+  }, [data.instrument.instrumentKey, data.retrievedAt, data.ai?.status]);
+  useEffect(() => {
+    if (!aiUnavailable?.debug) return;
+    setShowAIErrorPopup(true);
+    setRetryCountdown(aiUnavailable.debug.retryAfterSeconds ?? 0);
+  }, [aiUnavailable, data.retrievedAt]);
+  useEffect(() => {
+    if (retryCountdown <= 0) return;
+    const timer = window.setTimeout(
+      () => setRetryCountdown((seconds) => Math.max(0, seconds - 1)),
+      1000,
+    );
+    return () => window.clearTimeout(timer);
+  }, [retryCountdown]);
+  useEffect(() => {
+    if (!showAIErrorPopup) return;
+    const previousBodyOverflow = document.body.style.overflow;
+    const previousHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.documentElement.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousBodyOverflow;
+      document.documentElement.style.overflow = previousHtmlOverflow;
+    };
+  }, [showAIErrorPopup]);
   const plainChange = (value: number | null) =>
     value == null
       ? "could not be verified"
@@ -182,50 +235,70 @@ export function Dashboard({
         : value < -0.05
           ? `decreased by ${Math.abs(value).toFixed(2)} percentage points since the previous report`
           : "was broadly unchanged since the previous report";
+  const verifiedDecision = data.ruleBased?.decision ?? data.decision;
+  const visibleDecision = decisionView === "verified" ? verifiedDecision : data.decision;
+  const visibleTone = decisionView === "ai" && aiUnavailable
+    ? "caution"
+    : visibleDecision.tone;
+  const decisionTone =
+    visibleTone === "positive"
+      ? "decision-panel-positive"
+      : visibleTone === "negative"
+        ? "decision-panel-negative"
+        : visibleTone === "caution"
+          ? "decision-panel-caution"
+          : "decision-panel-neutral";
 
   return (
-    <main className="app-surface min-h-screen bg-[#f7f8fa] text-slate-950">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto max-w-6xl px-5 py-5 sm:px-8">
+    <main className="analysis-surface app-surface min-h-screen text-slate-950">
+      <header className="analysis-header">
+        <div className="mx-auto max-w-6xl px-5 pb-3 pt-4 sm:px-8 sm:pt-5">
           <div className="flex items-center justify-between gap-4">
             <div className="flex min-w-0 items-center gap-3">
               <Button
                 variant="ghost"
                 onClick={onBack}
-                className="h-10 w-10 shrink-0 p-0"
+                className="h-10 w-10 shrink-0 border border-white/10 bg-white/[.06] p-0 text-white hover:bg-white/[.12]"
+                aria-label="Back to investment search"
               >
                 <ArrowLeft size={18} />
               </Button>
               <div className="min-w-0">
-                <h1 className="truncate text-base font-extrabold">
+                <p className="mb-0.5 text-[9px] font-extrabold uppercase tracking-[.2em] text-sky-300">
+                  Equity research
+                </p>
+                <h1 className="truncate text-base font-extrabold text-white sm:text-lg">
                   {data.instrument.name}
                 </h1>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs font-medium text-slate-400">
                   {data.instrument.symbol} · {data.instrument.exchange}
                 </p>
               </div>
             </div>
-            <div className="hidden text-right text-xs text-slate-400 sm:block">
-              Updated {new Date(data.retrievedAt).toLocaleString("en-IN")}
-              {data.isDemo && (
-                <Badge className="ml-3 bg-amber-50 text-amber-700">Demo</Badge>
-              )}
+            <div className="flex items-center gap-3">
+              <div className="hidden text-right text-[11px] font-medium leading-5 text-slate-400 sm:block">
+                Updated {new Date(data.retrievedAt).toLocaleString("en-IN")}
+                {data.isDemo && (
+                  <Badge className="ml-3 border border-amber-300/20 bg-amber-300/10 text-amber-200">Demo</Badge>
+                )}
+              </div>
+              <ThemeToggle />
             </div>
           </div>
           <nav
-            className="mt-6 flex gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1 sm:w-fit"
+            className="hide-scrollbar mt-4 flex gap-1 overflow-x-auto rounded-2xl border border-white/10 bg-white/[.055] p-1.5 sm:w-fit"
             aria-label="Analysis sections"
           >
             {tabs.map((item) => (
               <button
                 key={item}
                 onClick={() => setTab(item)}
-                className={`relative whitespace-nowrap rounded-lg px-4 py-2 text-sm font-bold transition ${tab === item ? "text-slate-950" : "text-slate-500 hover:text-slate-800"}`}
+                className={`relative whitespace-nowrap rounded-xl px-4 py-2 text-sm font-bold transition ${tab === item ? "text-slate-950" : "text-slate-400 hover:bg-white/[.06] hover:text-white"}`}
               >
                 {tab === item && (
                   <motion.span
                     layoutId="active-analysis-tab"
-                    className="absolute inset-0 rounded-lg bg-white shadow-sm"
+                    className="absolute inset-0 rounded-xl bg-white shadow-[0_8px_22px_rgba(0,0,0,.22)]"
                     transition={{ type: "spring", stiffness: 420, damping: 32 }}
                   />
                 )}
@@ -290,6 +363,18 @@ export function Dashboard({
                       <BarChart3 size={13} className="mr-1.5" />
                       Price + fundamentals
                     </Badge>
+                    {ai && (
+                      <Badge className="bg-slate-50 text-slate-700">
+                        <Sparkles size={13} className="mr-1.5" />
+                        {data.isDemo ? "AI demo preview" : "AI combined analysis"}
+                      </Badge>
+                    )}
+                    {aiUnavailable && (
+                      <Badge className="bg-amber-50 text-amber-700" title={aiUnavailable.reason}>
+                        <AlertTriangle size={13} className="mr-1.5" />
+                        Rules-based fallback
+                      </Badge>
+                    )}
                     <Badge className="bg-slate-100 text-slate-600">
                       <ShieldAlert size={13} className="mr-1.5" />
                       Research view, not advice
@@ -333,29 +418,157 @@ export function Dashboard({
                   </p>
                 </motion.div>
               </section>
-              <motion.section
-                className={`rounded-3xl border p-6 sm:p-8 ${decisionTone}`}
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.18 }}
-              >
-                <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="decision-view-shell">
+                <div className="decision-view-header">
                   <div>
-                    <p className="text-xs font-extrabold uppercase tracking-[.15em] opacity-60">
-                      Research decision
+                    <p className="text-xs font-extrabold uppercase tracking-[.16em] text-slate-500">
+                      Decision view
                     </p>
-                    <h3 className="mt-2 text-2xl font-extrabold">
-                      {data.decision.label}
-                    </h3>
-                    <p className="mt-2 max-w-3xl text-sm leading-6 opacity-75">
-                      {data.decision.rationale}
+                    <p className="mt-1 text-sm text-slate-600">
+                      Compare the calculated result with the AI interpretation.
                     </p>
                   </div>
-                  <Badge className="bg-white/70 text-current dark:bg-white/10">
-                    Score {data.score}/100
-                  </Badge>
+                  <div className="decision-view-toggle" role="tablist" aria-label="Decision source">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={decisionView === "verified"}
+                      className={decisionView === "verified" ? "is-active" : ""}
+                      onClick={() => setDecisionView("verified")}
+                    >
+                      <BarChart3 size={15} />
+                      Verified data
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={decisionView === "ai"}
+                      className={decisionView === "ai" ? "is-active" : ""}
+                      onClick={() => setDecisionView("ai")}
+                    >
+                      <Sparkles size={15} />
+                      AI view
+                      {aiUnavailable && <span className="decision-view-alert" aria-label="AI unavailable" />}
+                    </button>
+                  </div>
                 </div>
-              </motion.section>
+                <motion.section
+                  key={decisionView}
+                  className={`decision-panel mt-4 rounded-3xl border p-6 sm:p-8 ${decisionTone}`}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.22 }}
+                >
+                  {decisionView === "ai" && aiUnavailable ? (
+                    <div className="flex flex-wrap items-center justify-between gap-5">
+                      <div>
+                        <p className="decision-eyebrow text-xs font-bold uppercase tracking-[.15em]">
+                          AI view unavailable
+                        </p>
+                        <h3 className="decision-title mt-2 text-2xl font-bold">
+                          Retry the AI analysis
+                        </h3>
+                        <p className="decision-copy mt-2 max-w-3xl text-sm font-medium leading-6">
+                          {aiUnavailable.reason} The verified-data result remains available in the other view.
+                        </p>
+                        {retryCountdown > 0 && (
+                          <p className="decision-copy mt-3 text-xs font-bold">
+                            Retry available in about {retryCountdown} second{retryCountdown === 1 ? "" : "s"}.
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap gap-3">
+                        <Button
+                          className="ai-retry-primary min-w-44"
+                          disabled={retryCountdown > 0}
+                          onClick={() => onSelect(data.instrument)}
+                        >
+                          {retryCountdown > 0 ? `Retry in ${retryCountdown}s` : "Retry AI analysis"}
+                        </Button>
+                        {aiUnavailable.debug && (
+                          <Button variant="outline" onClick={() => setTab("AI usage")}>
+                            View error details
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex flex-wrap items-start justify-between gap-4">
+                        <div>
+                          <p className="decision-eyebrow text-xs font-bold uppercase tracking-[.15em]">
+                            {decisionView === "ai" ? "AI buy suitability" : "Verified-data decision"}
+                          </p>
+                          <h3 className="decision-title mt-2 text-2xl font-bold">
+                            {decisionView === "ai" && buyAssessment
+                              ? buyAssessment.action
+                              : visibleDecision.label}
+                          </h3>
+                          <p className="decision-copy mt-2 max-w-3xl text-sm font-medium leading-6">
+                            {decisionView === "ai" && buyAssessment
+                              ? buyAssessment.rationale
+                              : visibleDecision.rationale}
+                          </p>
+                        </div>
+                        <Badge className="decision-score">
+                          {decisionView === "ai" && ai
+                            ? aiEvidenceLabel
+                            : `Score ${data.score}/100`}
+                        </Badge>
+                      </div>
+                    </>
+                  )}
+                {decisionView === "ai" && buyAssessment && (
+                  <div className="mt-6 border-t border-current/15 pt-5">
+                    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                      <p className="text-xs font-bold uppercase tracking-wide">
+                        Why the app reached this decision
+                      </p>
+                      <span
+                        className={`buy-overall-status ${
+                          buyAssessment.overallSuitability === "Suitable"
+                            ? "buy-check-supportive"
+                            : buyAssessment.overallSuitability === "Mixed"
+                              ? "buy-check-mixed"
+                              : buyAssessment.overallSuitability === "Not suitable"
+                                ? "buy-check-weak"
+                                : "buy-check-unavailable"
+                        }`}
+                      >
+                        Overall: {buyAssessment.overallSuitability}
+                      </span>
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                      {(
+                        [
+                          ["Fundamentals", "fundamentals"],
+                          ["Valuation", "valuation"],
+                          ["Price trend", "priceTrend"],
+                          ["Risk", "risk"],
+                          ["Ownership", "ownership"],
+                          ["News", "news"],
+                        ] as const
+                      ).map(([label, key]) => {
+                        const check = buyAssessment.checks[key];
+                        return (
+                          <section className="buy-check-card" key={key}>
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="text-xs font-bold">{label}</p>
+                              <span className={`buy-check-status ${buyCheckTone[check.status]}`}>
+                                {check.status}
+                              </span>
+                            </div>
+                            <p className="mt-2 text-xs leading-5 opacity-80">
+                              {check.summary}
+                            </p>
+                          </section>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+                </motion.section>
+              </div>
               <section>
                 <div className="flex flex-wrap items-end justify-between gap-3">
                   <div>
@@ -369,8 +582,8 @@ export function Dashboard({
                       <Badge
                         className={
                           positive
-                            ? "bg-emerald-50 text-emerald-700"
-                            : "bg-red-50 text-red-700"
+                            ? "market-change-capsule market-change-positive"
+                            : "market-change-capsule market-change-negative"
                         }
                       >
                         {positive ? (
@@ -442,13 +655,81 @@ export function Dashboard({
                   </div>
                 </div>
               </Panel>
+              {ai && (
+                <Panel className="overflow-hidden">
+                  <div className="border-b border-slate-100 p-6 sm:p-8">
+                    <div className="flex flex-wrap items-start justify-between gap-4">
+                      <div className="flex items-start gap-3">
+                        <Sparkles size={20} className="mt-0.5 text-slate-600" />
+                        <div>
+                          <p className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
+                            {data.isDemo ? "AI outlook preview from demo evidence" : "AI outlook from all available evidence"}
+                          </p>
+                          <h3 className="mt-1 text-xl font-extrabold">
+                            Price, business factors and news considered together
+                          </h3>
+                        </div>
+                      </div>
+                      <Badge className="bg-slate-50 text-slate-700">
+                        Evidence confidence {ai.evidenceConfidence}%
+                      </Badge>
+                    </div>
+                  </div>
+                  <div className="grid divide-y divide-slate-100 md:grid-cols-3 md:divide-x md:divide-y-0">
+                    {[
+                      ["Short term · 1–4 weeks", ai.outlook.shortTerm],
+                      ["Medium term · 1–6 months", ai.outlook.mediumTerm],
+                      ["Long term · 1–3 years", ai.outlook.longTerm],
+                    ].map(([label, outlook]) => {
+                      const item = outlook as typeof ai.outlook.shortTerm;
+                      return (
+                        <section className="p-6" key={label as string}>
+                          <p className="text-[11px] font-extrabold uppercase tracking-wide text-slate-400">
+                            {label as string}
+                          </p>
+                          <p className={`outlook-direction mt-2 text-xl font-bold ${item.direction === "Bullish" ? "outlook-bullish" : item.direction === "Bearish" ? "outlook-bearish" : item.direction === "Neutral" ? "outlook-neutral" : "outlook-unavailable"}`}>
+                            {item.direction}
+                          </p>
+                          <p className="mt-3 text-sm leading-6 text-slate-600">
+                            {item.rationale}
+                          </p>
+                        </section>
+                      );
+                    })}
+                  </div>
+                  <section className="border-t border-slate-100 p-6 sm:p-8">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Newspaper size={18} className="text-blue-600" />
+                      <h4 className="font-extrabold">News assessment</h4>
+                      <Badge className="bg-blue-50 text-blue-700">{ai.newsAssessment.sentiment}</Badge>
+                      <Badge className="bg-slate-100 text-slate-600">{ai.newsAssessment.likelyImpact} likely impact</Badge>
+                    </div>
+                    <p className="mt-3 text-sm leading-6 text-slate-600">
+                      {ai.newsAssessment.summary}
+                    </p>
+                    {ai.newsAssessment.keyEvents.length > 0 && (
+                      <ul className="mt-4 grid gap-2 sm:grid-cols-2">
+                        {ai.newsAssessment.keyEvents.map((event) => (
+                          <li key={event} className="text-sm leading-6 text-slate-500">• {event}</li>
+                        ))}
+                      </ul>
+                    )}
+                    <p className="mt-5 text-xs leading-5 text-slate-400">
+                      This is a directional AI assessment, not a backtested probability or guaranteed price forecast.
+                    </p>
+                    <p className="mt-2 text-xs leading-5 text-slate-400">
+                      Limits: {ai.limitations.join(" ")}
+                    </p>
+                  </section>
+                </Panel>
+              )}
               <Panel className="overflow-hidden">
                 <div className="border-b border-slate-100 p-6 sm:p-8">
                   <div className="flex items-center gap-2">
                     <Clock3 size={19} className="text-blue-600" />
                     <div>
                       <p className="text-xs font-extrabold uppercase tracking-wider text-blue-600">
-                        Practical plan from the live data
+                        {ai ? "AI plan grounded in the live data" : "Practical plan from the live data"}
                       </p>
                       <h3 className="mt-1 text-xl font-extrabold">
                         When to buy, how long to hold, when to review
@@ -487,19 +768,19 @@ export function Dashboard({
                   {
                     title: "What supports it",
                     icon: CheckCircle2,
-                    color: "text-emerald-700",
+                    color: "report-heading-positive",
                     items: data.positives,
                   },
                   {
                     title: "What weakens it",
                     icon: AlertTriangle,
-                    color: "text-orange-700",
+                    color: "report-heading-negative",
                     items: data.risks,
                   },
                   {
                     title: "What to watch next",
                     icon: Eye,
-                    color: "text-blue-700",
+                    color: "report-heading-neutral",
                     items: data.monitor,
                   },
                 ].map((group) => (
@@ -618,7 +899,7 @@ export function Dashboard({
                     <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
                       Start price
                     </p>
-                    <p className="mt-1 text-lg font-extrabold">
+                    <p className="chart-stat-value chart-stat-start mt-1 text-lg font-bold">
                       {money(periodStart)}
                     </p>
                   </div>
@@ -626,7 +907,7 @@ export function Dashboard({
                     <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
                       Current price
                     </p>
-                    <p className="mt-1 text-lg font-extrabold">
+                    <p className="chart-stat-value chart-stat-current mt-1 text-lg font-bold">
                       {money(periodEnd)}
                     </p>
                   </div>
@@ -635,7 +916,7 @@ export function Dashboard({
                       Change in {period}
                     </p>
                     <p
-                      className={`mt-1 text-lg font-extrabold ${periodChange >= 0 ? "text-emerald-700" : "text-red-600"}`}
+                      className={`chart-stat-value mt-1 text-lg font-bold ${periodChange >= 0 ? "chart-stat-positive" : "chart-stat-negative"}`}
                     >
                       {periodChange >= 0 ? "+" : "−"}
                       {money(Math.abs(periodChange))}{" "}
@@ -649,7 +930,7 @@ export function Dashboard({
                     <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
                       Period range
                     </p>
-                    <p className="mt-1 text-sm font-extrabold">
+                    <p className="chart-stat-value chart-stat-range mt-1 text-sm font-bold">
                       {money(periodLow)} – {money(periodHigh)}
                     </p>
                   </div>
@@ -670,17 +951,17 @@ export function Dashboard({
                         >
                           <stop
                             offset="0%"
-                            stopColor="#2563eb"
+                            stopColor="var(--chart-price)"
                             stopOpacity={0.18}
                           />
                           <stop
                             offset="100%"
-                            stopColor="#2563eb"
+                            stopColor="var(--chart-price)"
                             stopOpacity={0}
                           />
                         </linearGradient>
                       </defs>
-                      <CartesianGrid vertical={false} stroke="#e7eaf0" />
+                      <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
                       <XAxis
                         dataKey="label"
                         tickLine={false}
@@ -706,14 +987,14 @@ export function Dashboard({
                         ]}
                         contentStyle={{
                           borderRadius: 12,
-                          border: "1px solid #e2e8f0",
+                          border: "1px solid var(--chart-grid)",
                           boxShadow: "0 12px 30px rgba(15,23,42,.1)",
                         }}
                       />
                       <Area
                         type="monotone"
                         dataKey="close"
-                        stroke="#2563eb"
+                        stroke="var(--chart-price)"
                         strokeWidth={2.5}
                         fill="url(#lightPrice)"
                         isAnimationActive
@@ -725,7 +1006,7 @@ export function Dashboard({
                         type="monotone"
                         dataKey="ma50"
                         dot={false}
-                        stroke="#7c3aed"
+                        stroke="var(--chart-average-short)"
                         strokeWidth={1.5}
                         connectNulls
                         isAnimationActive
@@ -737,7 +1018,7 @@ export function Dashboard({
                         type="monotone"
                         dataKey="ma200"
                         dot={false}
-                        stroke="#d97706"
+                        stroke="var(--chart-average-long)"
                         strokeWidth={1.5}
                         connectNulls
                         isAnimationActive
@@ -749,9 +1030,9 @@ export function Dashboard({
                   </ResponsiveContainer>
                 </div>
                 <div className="mt-4 flex flex-wrap gap-5 text-xs">
-                  <span className="text-blue-600">— Price</span>
-                  <span className="text-violet-600">— 50-day average</span>
-                  <span className="text-amber-600">— 200-day average</span>
+                  <span className="chart-legend-price">— Price</span>
+                  <span className="chart-legend-average-short">— 50-day average</span>
+                  <span className="chart-legend-average-long">— 200-day average</span>
                 </div>
               </Panel>
               <Panel className="p-6 sm:p-8">
@@ -770,7 +1051,7 @@ export function Dashboard({
                 <div className="mt-6 h-[180px]">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={volumeData}>
-                      <CartesianGrid vertical={false} stroke="#e7eaf0" />
+                      <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
                       <XAxis
                         dataKey="label"
                         tickLine={false}
@@ -788,12 +1069,12 @@ export function Dashboard({
                         formatter={(v: number) => [compact(v), "Volume"]}
                         contentStyle={{
                           borderRadius: 12,
-                          border: "1px solid #e2e8f0",
+                          border: "1px solid var(--chart-grid)",
                         }}
                       />
                       <Bar
                         dataKey="volume"
-                        fill="#60a5fa"
+                        fill="var(--chart-volume)"
                         radius={[4, 4, 0, 0]}
                         isAnimationActive
                         animationBegin={100}
@@ -814,16 +1095,20 @@ export function Dashboard({
                       key={label}
                       className="flex items-center justify-between py-4"
                     >
-                      <span className="text-sm text-slate-500">{label}</span>
-                      <b
-                        className={
-                          value != null && value < 0
-                            ? "text-red-600"
-                            : "text-emerald-700"
-                        }
+                      <span className="performance-period-label text-sm font-medium">
+                        {label}
+                      </span>
+                      <span
+                        className={`performance-period-value ${
+                          value == null
+                            ? "performance-period-neutral"
+                            : value < 0
+                              ? "performance-period-negative"
+                              : "performance-period-positive"
+                        }`}
                       >
                         {pct(value)}
-                      </b>
+                      </span>
                     </div>
                   ))}
                 </div>
@@ -859,18 +1144,18 @@ export function Dashboard({
                     className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-3 py-6 md:grid-cols-[190px_96px_1fr_72px] md:items-center"
                   >
                     <h3 className="font-extrabold">{f.name}</h3>
-                    <Badge
-                      className={`w-24 justify-center text-center ${tone[f.label]}`}
+                    <span
+                      className={`inline-flex w-24 items-center justify-center rounded-full px-3 py-1 text-center text-xs font-bold ${tone[f.label]}`}
                     >
                       {f.label}
-                    </Badge>
+                    </span>
                     <div className="col-span-2 md:col-span-1">
                       <p className="text-sm leading-6 text-slate-500">
                         {f.explanation}
                       </p>
                       <div className="mt-3 h-1.5 rounded-full bg-slate-100">
                         <motion.div
-                          className="h-full rounded-full bg-blue-600"
+                          className={`h-full rounded-full ${meterTone[f.label]}`}
                           initial={{ width: 0 }}
                           animate={{ width: `${(f.score / f.max) * 100}%` }}
                           transition={{ duration: 0.7 }}
@@ -904,10 +1189,10 @@ export function Dashboard({
               </div>
               <div className="grid gap-5 lg:grid-cols-2">
                 <Panel className="p-6 sm:p-8">
-                  <h3 className="text-lg font-extrabold text-emerald-700">
+                  <h3 className="brief-card-title brief-card-title-growth text-lg font-bold">
                     Is the business growing well?
                   </h3>
-                  <p className="mt-4 text-sm leading-7 text-slate-600">
+                  <p className="brief-card-copy mt-4 text-sm leading-7">
                     {brief.salesCagr == null
                       ? "The available filing did not contain enough comparable years to measure sales growth reliably."
                       : `Sales grew by about ${brief.salesCagr.toFixed(1)}% per year across ${brief.salesYears} years. ${brief.salesCagr >= 10 ? "That is a healthy pace for this screen." : "That is below the growth pace this screen looks for."}`}{" "}
@@ -917,10 +1202,10 @@ export function Dashboard({
                   </p>
                 </Panel>
                 <Panel className="p-6 sm:p-8">
-                  <h3 className="text-lg font-extrabold text-blue-700">
+                  <h3 className="brief-card-title brief-card-title-cash text-lg font-bold">
                     Does profit turn into real cash?
                   </h3>
-                  <p className="mt-4 text-sm leading-7 text-slate-600">
+                  <p className="brief-card-copy mt-4 text-sm leading-7">
                     {brief.cashConversion == null
                       ? "The source did not provide enough matching cash-flow and profit history to confirm this."
                       : brief.cashConversion >= 0.9
@@ -929,10 +1214,10 @@ export function Dashboard({
                   </p>
                 </Panel>
                 <Panel className="p-6 sm:p-8">
-                  <h3 className="text-lg font-extrabold text-red-700">
+                  <h3 className="brief-card-title brief-card-title-risk text-lg font-bold">
                     Are debt or promoter actions a concern?
                   </h3>
-                  <p className="mt-4 text-sm leading-7 text-slate-600">
+                  <p className="brief-card-copy mt-4 text-sm leading-7">
                     {brief.debtToEquity == null
                       ? "The exact borrowing level could not be verified from the returned statement."
                       : /bank|finance/i.test(data.company.sector ?? "")
@@ -946,10 +1231,10 @@ export function Dashboard({
                   </p>
                 </Panel>
                 <Panel className="p-6 sm:p-8">
-                  <h3 className="text-lg font-extrabold text-violet-700">
+                  <h3 className="brief-card-title brief-card-title-ownership text-lg font-bold">
                     What are large investors doing?
                   </h3>
-                  <p className="mt-4 text-sm leading-7 text-slate-600">
+                  <p className="brief-card-copy mt-4 text-sm leading-7">
                     {brief.fiiHolding == null
                       ? "Foreign institutional ownership could not be verified."
                       : `Foreign institutions own ${brief.fiiHolding.toFixed(1)}% and their stake ${plainChange(brief.fiiChange)}.`}{" "}
@@ -993,6 +1278,99 @@ export function Dashboard({
                 prediction or personalised recommendation. Price levels change
                 as live data changes.
               </p>
+            </motion.div>
+          )}
+          {tab === "AI usage" && (
+            <motion.div
+              key="ai-usage"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              className="space-y-6"
+            >
+              <div>
+                <p className="text-xs font-extrabold uppercase tracking-[.18em] text-slate-600">
+                  Per-request accounting
+                </p>
+                <h2 className="mt-2 font-display text-4xl sm:text-5xl">
+                  AI token usage
+                </h2>
+                <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-500">
+                  These are the exact counters {ai?.provider || "the AI provider"} returned for the AI analysis of {data.instrument.name}. They do not include Upstox requests or deterministic calculations performed by this application.
+                </p>
+              </div>
+              {data.isDemo ? (
+                <Panel className="p-6 sm:p-8">
+                  <h3 className="text-xl font-extrabold">No API tokens used</h3>
+                  <p className="mt-2 text-sm leading-6 text-slate-500">Demo mode creates an illustrative AI preview locally and does not call an external AI provider.</p>
+                </Panel>
+              ) : ai ? (
+                <>
+                  <Panel className="p-6 sm:p-8">
+                    <div className="flex flex-wrap items-start justify-between gap-4">
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-wide text-slate-400">Total for this stock request</p>
+                        <p className="mt-2 font-display text-5xl">{ai.usage.totalTokens.toLocaleString("en-IN")}</p>
+                        <p className="mt-2 text-sm text-slate-500">tokens · {ai.model}</p>
+                      </div>
+                      <Badge className="bg-slate-50 text-slate-700">Completed {new Date(ai.generatedAt).toLocaleString("en-IN")}</Badge>
+                    </div>
+                    <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+                      {[
+                        ["Input", ai.usage.inputTokens, "Prompt and stock evidence"],
+                        ["Cached input", ai.usage.cachedInputTokens, "Part of input reused from cache"],
+                        ["Cache writes", ai.usage.cacheWriteTokens, "Input written to prompt cache"],
+                        ["Output", ai.usage.outputTokens, "Visible output plus reasoning"],
+                        ["Reasoning", ai.usage.reasoningTokens, "Included inside output tokens"],
+                      ].map(([label, value, note]) => (
+                        <section key={label as string} className="rounded-2xl border border-slate-200 p-4">
+                          <p className="text-[10px] font-extrabold uppercase tracking-wide text-slate-400">{label as string}</p>
+                          <p className="mt-2 text-2xl font-extrabold tabular-nums">{(value as number).toLocaleString("en-IN")}</p>
+                          <p className="mt-2 text-xs leading-5 text-slate-500">{note as string}</p>
+                        </section>
+                      ))}
+                    </div>
+                  </Panel>
+                  <Panel className="p-6 sm:p-8">
+                    <h3 className="text-xl font-extrabold">How to read the total</h3>
+                    <p className="mt-2 text-sm leading-6 text-slate-500">Cached input is already included in input tokens, and reasoning tokens are already included in output tokens. Use the provider’s total token value rather than adding every card together.</p>
+                    <p className="mt-3 text-xs font-semibold text-emerald-700">Request status: successful · no provider token-limit error was returned.</p>
+                  </Panel>
+                </>
+              ) : (
+                <Panel className="border-amber-200 bg-amber-50 p-6 sm:p-8">
+                  <div className="flex items-start gap-3">
+                    <AlertTriangle className="mt-0.5 text-amber-700" size={20} />
+                    <div>
+                      <h3 className="text-xl font-extrabold text-amber-900">No successful AI request</h3>
+                      <p className="mt-2 text-sm leading-6 text-amber-800">{aiUnavailable?.reason || "This report did not call an AI provider, so there are no token counters to show."}</p>
+                      {aiUnavailable?.debug && (
+                        <div className="ai-debug-panel mt-5">
+                          <p className="text-[10px] font-bold uppercase tracking-[.16em]">Debug details</p>
+                          <dl className="mt-3 grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-5">
+                            <div><dt>Provider</dt><dd>{aiUnavailable.debug.provider}</dd></div>
+                            <div><dt>HTTP status</dt><dd>{aiUnavailable.debug.status ?? "No response"}</dd></div>
+                            <div><dt>Error code</dt><dd>{aiUnavailable.debug.code}</dd></div>
+                            <div><dt>Category</dt><dd>{aiUnavailable.debug.category.replaceAll("_", " ")}</dd></div>
+                            <div><dt>Token-related</dt><dd>{aiUnavailable.debug.tokenRelated ? "Yes" : "No"}</dd></div>
+                          </dl>
+                          {aiUnavailable.debug.detail && <p className="mt-4 text-xs leading-5"><b>Provider detail:</b> {aiUnavailable.debug.detail}</p>}
+                          <p className="mt-4 text-xs leading-5"><b>Next step:</b> {aiUnavailable.debug.nextStep}</p>
+                          <p className="mt-2 text-[10px] leading-4 opacity-70">API keys, authorization headers, and raw provider responses are intentionally not displayed.</p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </Panel>
+              )}
+              <Panel className="p-6 sm:p-8">
+                <h3 className="text-xl font-extrabold">Groq account dashboards</h3>
+                <div className="mt-5 flex flex-wrap gap-3">
+                  <Button asChild variant="outline"><a href="https://console.groq.com/dashboard" target="_blank" rel="noreferrer">Usage dashboard <ExternalLink size={15} /></a></Button>
+                  <Button asChild variant="outline"><a href="https://console.groq.com/settings/limits" target="_blank" rel="noreferrer">Rate limits <ExternalLink size={15} /></a></Button>
+                  <Button asChild variant="outline"><a href="https://console.groq.com/keys" target="_blank" rel="noreferrer">API keys <ExternalLink size={15} /></a></Button>
+                </div>
+              </Panel>
             </motion.div>
           )}
           {tab === "Company & news" && (
@@ -1080,10 +1458,10 @@ export function Dashboard({
                                 <Badge
                                   className={
                                     favourable == null
-                                      ? "bg-slate-100 text-slate-600"
+                                      ? "comparison-capsule comparison-neutral"
                                       : favourable
-                                        ? "bg-emerald-50 text-emerald-700"
-                                        : "bg-amber-50 text-amber-700"
+                                        ? "comparison-capsule comparison-favourable"
+                                        : "comparison-capsule comparison-below"
                                   }
                                 >
                                   {favourable == null
@@ -1195,6 +1573,56 @@ export function Dashboard({
           )}
         </AnimatePresence>
       </div>
+      {showAIErrorPopup && aiUnavailable?.debug && typeof document !== "undefined" && createPortal(
+        <div className="fixed inset-0 z-[100] grid place-items-center overflow-hidden bg-black/60 p-4 backdrop-blur-sm">
+          <section
+            className="ai-error-modal max-h-[calc(100dvh-2rem)] w-full max-w-3xl overflow-y-auto rounded-3xl border p-6 shadow-2xl sm:p-8"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="ai-error-title"
+          >
+            <p className="text-xs font-bold uppercase tracking-[.16em]">AI analysis notice</p>
+            <h2 id="ai-error-title" className="mt-2 text-2xl font-bold">
+              {aiUnavailable.debug.category === "rate_limit"
+                ? "AI limit reached for this request"
+                : "AI analysis could not finish"}
+            </h2>
+            <p className="mt-3 text-sm leading-6">
+              {aiUnavailable.reason} The complete rules-based stock report is still available.
+            </p>
+            {aiUnavailable.debug.category === "rate_limit" && (
+              <div className="ai-retry-timer mt-5 rounded-2xl p-4 text-sm font-semibold">
+                {retryCountdown > 0
+                  ? `You can retry this stock in about ${retryCountdown} second${retryCountdown === 1 ? "" : "s"}.`
+                  : "The suggested wait has passed. You can retry the same stock now."}
+              </div>
+            )}
+            <div className="mt-6 grid gap-3 sm:grid-cols-3">
+              <Button
+                className="ai-modal-action ai-retry-primary"
+                disabled={retryCountdown > 0}
+                onClick={() => onSelect(data.instrument)}
+              >
+                {retryCountdown > 0 ? `Retry in ${retryCountdown}s` : "Retry AI analysis"}
+              </Button>
+              <Button className="ai-modal-action" variant="outline" onClick={() => setShowAIErrorPopup(false)}>
+                Continue with report
+              </Button>
+              <Button
+                className="ai-modal-action"
+                variant="outline"
+                onClick={() => {
+                  setShowAIErrorPopup(false);
+                  setTab("AI usage");
+                }}
+              >
+                Open AI debug
+              </Button>
+            </div>
+          </section>
+        </div>,
+        document.body,
+      )}
     </main>
   );
 }
@@ -1220,7 +1648,7 @@ function PeerCard({
           exchange: peer.exchange,
         })
       }
-      className="group relative overflow-hidden rounded-2xl border border-slate-200 p-5 text-left transition hover:border-blue-300 hover:shadow-lg"
+      className="group relative overflow-hidden rounded-2xl border border-slate-400 bg-white p-5 text-left transition hover:border-blue-600 hover:bg-blue-50/30 dark:border-slate-600 dark:bg-slate-900 dark:hover:border-sky-400 dark:hover:bg-slate-900"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
@@ -1247,8 +1675,8 @@ function PeerCard({
           <Badge
             className={
               peerMove >= 0
-                ? "bg-emerald-50 text-emerald-700"
-                : "bg-red-50 text-red-700"
+                ? "market-change-capsule market-change-positive"
+                : "market-change-capsule market-change-negative"
             }
           >
             {peerMove >= 0 ? "+" : ""}
