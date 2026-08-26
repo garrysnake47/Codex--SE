@@ -77,6 +77,111 @@ const Panel = ({
   </motion.section>
 );
 
+function simpleFundAction(data: FundAnalysis) {
+  if (data.verdict === "Consider gradually") return { label: "Invest gradually", tone: "positive" as const };
+  if (data.verdict === "High risk") return { label: "Do not invest now", tone: "negative" as const };
+  if (data.verdict === "Insufficient history") return { label: "Not enough data yet", tone: "neutral" as const };
+  return { label: "Wait and review", tone: "caution" as const };
+}
+
+function BeginnerFundOverview({ data }: { data: FundAnalysis }) {
+  const ai = data.ai?.status === "available" ? data.ai : null;
+  const action = simpleFundAction(data);
+  const toneClass = action.tone === "positive"
+    ? "simple-decision-positive"
+    : action.tone === "negative"
+      ? "simple-decision-negative"
+      : action.tone === "caution"
+        ? "simple-decision-caution"
+        : "simple-decision-neutral";
+  const reasons = [...data.positives.slice(0, 2), ...data.risks.slice(0, 2)].slice(0, 3);
+  const latestNav = data.history.at(-1)?.nav ?? data.instrument.nav;
+  const overallGaugeScore = Math.max(1, Math.min(5, Math.round(data.score / 20)));
+
+  return (
+    <motion.div
+      key="simple-fund-overview"
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0 }}
+      className="simple-report"
+    >
+      <section className={`simple-decision-hero ${toneClass}`}>
+        <div className="simple-decision-topline">
+          <span>{ai ? "AI answer using verified fund data" : "Answer from verified fund data"}</span>
+          <span>{latestNav == null ? "NAV unavailable" : `NAV ₹${latestNav.toLocaleString("en-IN")}`}</span>
+        </div>
+        <div className="simple-hero-layout">
+          <div className="simple-hero-copy">
+            <p className="simple-decision-question">Is this a good time to invest?</p>
+            <h2>{action.label}</h2>
+            <p className="simple-decision-reason">{data.summary}</p>
+          </div>
+          <div className="simple-overall-gauge" role="img" aria-label={`Overall fund signal ${overallGaugeScore} out of 5`}>
+            <div className="simple-overall-gauge-visual">
+              <GaugeChart
+                size={140}
+                gap={70}
+                progress={overallGaugeScore * 20}
+                circleWidth={10}
+                progressWidth={10}
+                trackClassName="simple-overall-gauge-track"
+                progressClassName="simple-overall-gauge-progress"
+              />
+              <div><strong>{overallGaugeScore}</strong><span>/5</span></div>
+            </div>
+            <p>Overall signal</p>
+          </div>
+        </div>
+      </section>
+
+      <div className="simple-next-steps">
+        <section>
+          <div className="simple-step-icon"><Clock3 size={19} /></div>
+          <p className="simple-step-label">If you have not invested yet</p>
+          <h3>{action.tone === "positive" ? "Start in small parts" : "When to check again"}</h3>
+          <p>{action.tone === "positive" ? data.reviewPlan.now : data.reviewPlan.nextWindow}</p>
+        </section>
+        <section>
+          <div className="simple-step-icon"><CheckCircle2 size={19} /></div>
+          <p className="simple-step-label">If you already own it</p>
+          <h3>How long to hold</h3>
+          <p>{data.reviewPlan.holdingPeriod}</p>
+        </section>
+      </div>
+
+      <section className="simple-reasons-panel">
+        <div className="simple-section-heading">
+          <div><p>Why this answer</p><h3>The few numbers worth knowing</h3></div>
+          <Badge className="simple-confidence-badge">{ai ? "AI" : "Data"} confidence {ai?.evidenceConfidence ?? data.confidence}%</Badge>
+        </div>
+        <div className="simple-fund-facts">
+          <article><span>Past 3 years</span><strong>{fmt(data.returns.threeYear)} a year</strong><p>What the fund actually returned each year on average.</p></article>
+          <article><span>Biggest fall</span><strong>{data.maxDrawdown == null ? "Unavailable" : `${data.maxDrawdown.toFixed(1)}%`}</strong><p>The worst drop seen in the available history.</p></article>
+        </div>
+        <ul className="simple-bullet-list">{reasons.map((item) => <li key={item}>{item}</li>)}</ul>
+      </section>
+
+      {ai && (
+        <section className="simple-accuracy-panel">
+          <AlertTriangle size={21} />
+          <div>
+            <p className="simple-step-label">How accurate is the AI?</p>
+            <h3>Accuracy is not measured yet</h3>
+            <p>{ai.evidenceConfidence}% is the AI&apos;s confidence in the available evidence, not a {ai.evidenceConfidence}% chance that this prediction will be correct. Proven accuracy requires comparing past calls with later outcomes.</p>
+          </div>
+        </section>
+      )}
+
+      <section className="simple-review-strip">
+        <div><p className="simple-step-label">Review earlier if</p><p>{data.reviewPlan.reviewTriggers.slice(0, 2).join(" · ")}</p></div>
+        <AlertTriangle size={21} />
+      </section>
+      <p className="simple-disclaimer">Returns shown are historical. This is a general research view, not a promise or personalised recommendation.</p>
+    </motion.div>
+  );
+}
+
 export function FundDashboard({
   data,
   onBack,
@@ -87,6 +192,7 @@ export function FundDashboard({
   onSelect: (fund: FundInstrument) => void;
 }) {
   const [tab, setTab] = useState<Tab>("Overview");
+  const showLegacyOverview: boolean = false;
   const [range, setRange] = useState<keyof typeof ranges>("3Y");
   const [amountInput, setAmountInput] = useState("10000");
   const chartData = useMemo(
@@ -171,7 +277,7 @@ export function FundDashboard({
   return (
     <main className="analysis-surface app-surface min-h-screen text-slate-950">
       <header className="analysis-header">
-        <div className="mx-auto max-w-6xl px-5 pb-3 pt-4 sm:px-8 sm:pt-5">
+        <div className="w-full max-w-none px-5 pb-3 pt-4 sm:px-8 sm:pt-5">
           <div className="flex items-center justify-between gap-4">
             <div className="flex min-w-0 items-center gap-3">
               <Button
@@ -223,9 +329,10 @@ export function FundDashboard({
           </nav>
         </div>
       </header>
-      <div className="mx-auto max-w-6xl px-5 py-8 sm:px-8 sm:py-10">
+      <div className="w-full max-w-none px-5 py-8 sm:px-8 sm:py-10">
         <AnimatePresence mode="wait">
-          {tab === "Overview" && (
+          {tab === "Overview" && <BeginnerFundOverview data={data} />}
+          {showLegacyOverview && tab === "Overview" && (
             <motion.div
               key="overview"
               initial={{ opacity: 0, y: 10 }}

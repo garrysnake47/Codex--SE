@@ -34,7 +34,7 @@ export type FundAnalysis = {
   positives: string[];
   risks: string[];
   monitor: string[];
-  reviewPlan: { now: string; nextWindow: string; reviewTriggers: string[] };
+  reviewPlan: { now: string; nextWindow: string; holdingPeriod: string; reviewTriggers: string[] };
   peers: FundPeer[];
   sectors: { name: string; value: number }[];
   sectorAsOf: string | null;
@@ -58,10 +58,20 @@ export type AIBuyCheck = {
   status: "Supportive" | "Mixed" | "Weak" | "Unavailable";
   summary: string;
 };
+export type AIPredictionGauge = {
+  score: number;
+  label: "Very weak" | "Weak" | "Balanced" | "Strong" | "Very strong";
+  rationale: string;
+};
 export type AIBuyAssessment = {
   action: "Consider buying gradually" | "Wait for better conditions" | "Avoid buying for now" | "Insufficient evidence";
   overallSuitability: "Suitable" | "Mixed" | "Not suitable" | "Unknown";
   rationale: string;
+  predictions: {
+    performance: AIPredictionGauge;
+    valuation: AIPredictionGauge;
+    earnings: AIPredictionGauge;
+  };
   checks: {
     fundamentals: AIBuyCheck;
     valuation: AIBuyCheck;

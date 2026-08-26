@@ -134,7 +134,7 @@ export function SearchScreen({
         initial={{ opacity: 0, y: -12 }}
         animate={{ opacity: 1, y: 0 }}
       >
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4 sm:px-8">
+        <div className="flex w-full max-w-none items-center justify-between px-5 py-4 sm:px-8">
           <div className="flex items-center gap-3">
             <motion.div
               initial={{ rotate: -12, scale: 0.7 }}
@@ -149,25 +149,29 @@ export function SearchScreen({
           </div>
           <div className="flex items-center gap-2">
             <ThemeToggle />
-            <Button variant="ghost" onClick={onDisconnect} className="text-xs text-slate-300 hover:bg-white/10 hover:text-white">
+            <Button
+              variant="ghost"
+              onClick={onDisconnect}
+              className="text-xs text-slate-300 hover:bg-white/10 hover:text-white"
+              aria-label={demo ? "Exit demo" : "Disconnect"}
+            >
               <X size={15} />
               <span className="hidden sm:inline">{demo ? "Exit demo" : "Disconnect"}</span>
             </Button>
           </div>
         </div>
       </motion.nav>
-      <section className="relative mx-auto max-w-5xl px-5 py-16 text-center sm:px-8 sm:py-24">
+      <section className="relative w-full max-w-none px-5 py-16 text-center sm:px-8 sm:py-24">
         <Badge className="mx-auto mb-5 border border-blue-100 bg-blue-50 text-blue-700">
           <span className="mr-2 h-2 w-2 rounded-full bg-blue-600" />
           {demo ? "Demo data active" : "Live market data connected"}
         </Badge>
         <h1 className="mx-auto max-w-3xl font-display text-4xl font-semibold leading-[1.05] tracking-[-.035em] sm:text-6xl">
-          <TextReveal>Choose the next signal to study.</TextReveal>
+          <TextReveal>Should you invest now?</TextReveal>
         </h1>
         <p className="mx-auto mt-5 max-w-2xl text-sm font-normal leading-6 text-slate-500">
-          Search Indian stocks or mutual funds from one place. Stock reports
-          combine live price history, company fundamentals, news and ownership
-          data.
+          Enter a stock or mutual-fund name. You will get a simple answer:
+          whether to buy, when to wait, and how long to hold if you already own it.
         </p>
         <div className="mx-auto mt-8 flex w-fit gap-1 rounded-2xl border border-slate-200 bg-white p-1.5 dark:border-slate-700 dark:bg-slate-900">
           {(["Stocks", "Mutual funds"] as Asset[]).map((item) => (
@@ -250,48 +254,32 @@ export function SearchScreen({
           </AnimatePresence>
         </div>
         {!showResults && (
-          <div className="mt-20 grid gap-10 text-left lg:grid-cols-2">
-            <Discovery
-              title={demo ? "Sample stock watchlist" : "Today’s MTF market watch"}
-              subtitle={demo ? "Demonstration companies — not a live ranking" : `${timestampLabel(stockAsOf)} · Real-time Upstox ranking`}
-              method={demo ? "Demo mode uses a fixed set of sample companies so you can explore the reports without credentials." : "Source: Upstox real-time MTF Smartlist. Upstox supplies the ranking and live price; today’s percentage move is calculated against the previous close."}
-              icon={TrendingUp}
-            >
-              {trendingStocks.length ? (
-                trendingStocks.map((stock) => (
-                  <StockRow
-                    key={stock.instrumentKey}
-                    stock={stock}
-                    onClick={() => onSelect(stock)}
-                  />
-                ))
-              ) : (
-                <Empty label="Live stock ranking is unavailable right now." />
-              )}
-            </Discovery>
-            <Discovery
-              title="Current low-entry mutual funds"
-              subtitle={`Direct-growth schemes · ${navDateLabel(fundNavAsOf)}`}
-              method="Source: Upstox mutual-fund instrument master. These are currently purchasable direct-growth schemes sorted by lowest minimum purchase amount — not by popularity or past performance."
-              icon={WalletCards}
-            >
-              {trendingFunds.length ? (
-                trendingFunds.map((fund) => (
-                  <FundRow
-                    key={fund.instrumentKey}
-                    fund={fund}
-                    onClick={() => onFundSelect(fund)}
-                  />
-                ))
-              ) : (
-                <Empty label="Live mutual-fund discovery is unavailable right now." />
-              )}
-            </Discovery>
+          <div className="mx-auto mt-12 max-w-3xl rounded-2xl border border-slate-200 bg-white p-5 text-left dark:border-slate-700 dark:bg-slate-900 sm:p-6">
+            <p className="text-xs font-bold uppercase tracking-[.14em] text-slate-400">
+              {demo ? "Try an example" : "How it works"}
+            </p>
+            {demo ? (
+              <div className="mt-4 flex flex-wrap gap-2">
+                {(asset === "Stocks" ? trendingStocks.slice(0, 3) : trendingFunds.slice(0, 3)).map((item) => (
+                  <button
+                    key={item.instrumentKey}
+                    className="rounded-full border border-slate-200 bg-slate-50 px-4 py-2 text-sm font-semibold hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800"
+                    onClick={() => asset === "Stocks" ? onSelect(item as TrendingStock) : onFundSelect(item as FundInstrument)}
+                  >
+                    {item.name}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-3 text-sm leading-6 text-slate-600">
+                Type at least two letters, choose the correct investment, and let the app compare its price, business quality, risk, and recent evidence.
+              </p>
+            )}
           </div>
         )}
-        <div className="mt-14 flex items-center justify-center gap-2 text-xs text-slate-400">
+        <div className="mt-8 flex items-center justify-center gap-2 text-xs text-slate-400">
           <Sparkles size={14} />
-          Live evidence where available. No invented scores.
+          Clear guidance from available evidence. No guaranteed returns.
         </div>
       </section>
     </main>
@@ -317,6 +305,7 @@ function Discovery({
       whileInView={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
       viewport={{ once: true, amount: 0.02, margin: "100px 0px" }}
       transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
+      className="min-w-0"
     >
       <div className="flex items-center gap-3">
         <motion.span
@@ -326,7 +315,7 @@ function Discovery({
           <Icon size={18} />
         </motion.span>
         <div>
-          <h2 className="font-display text-2xl">{title}</h2>
+          <h2 className="break-words font-display text-2xl">{title}</h2>
           <p className="text-xs text-slate-400">{subtitle}</p>
         </div>
       </div>

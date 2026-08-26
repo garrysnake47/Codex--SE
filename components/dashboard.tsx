@@ -67,12 +67,6 @@ const meterTone: Record<FactorLabel, string> = {
   Weak: "factor-meter-weak",
   "High Risk": "factor-meter-high-risk",
 };
-const buyCheckTone = {
-  Supportive: "buy-check-supportive",
-  Mixed: "buy-check-mixed",
-  Weak: "buy-check-weak",
-  Unavailable: "buy-check-unavailable",
-} as const;
 const Panel = ({
   children,
   className = "",
@@ -92,6 +86,171 @@ const Panel = ({
   </motion.section>
 );
 
+function simpleStockAction(data: Analysis) {
+  const action = data.ai?.status === "available" && data.ai.buyAssessment
+    ? data.ai.buyAssessment.action
+    : data.ruleBased?.decision.label ?? data.decision.label;
+  if (/consider/i.test(action)) return { label: "Buy gradually", tone: "positive" as const };
+  if (/avoid/i.test(action)) return { label: "Do not buy now", tone: "negative" as const };
+  if (/insufficient|needs more/i.test(action)) return { label: "Not enough data yet", tone: "neutral" as const };
+  return { label: "Wait before buying", tone: "caution" as const };
+}
+
+function BeginnerStockOverview({ data }: { data: Analysis }) {
+  const ai = data.ai?.status === "available" ? data.ai : null;
+  const assessment = ai?.buyAssessment;
+  const verifiedDecision = data.ruleBased?.decision ?? data.decision;
+  const action = simpleStockAction(data);
+  const toneClass = action.tone === "positive"
+    ? "simple-decision-positive"
+    : action.tone === "negative"
+      ? "simple-decision-negative"
+      : action.tone === "caution"
+        ? "simple-decision-caution"
+        : "simple-decision-neutral";
+  const reason = assessment?.rationale ?? verifiedDecision.rationale;
+  const buyTiming = action.tone === "positive" ? data.entryPlan.now : data.entryPlan.buyWhen;
+  const signals = assessment?.predictions
+    ? [
+        ["Performance", assessment.predictions.performance],
+        ["Valuation", assessment.predictions.valuation],
+        ["Earnings", assessment.predictions.earnings],
+      ] as const
+    : null;
+  const overallGaugeScore = signals
+    ? Math.max(1, Math.min(5, Math.round(signals.reduce((sum, [, signal]) => sum + signal.score, 0) / signals.length)))
+    : Math.max(1, Math.min(5, Math.round(data.score / 20)));
+  const fallbackReasons = [...data.positives.slice(0, 2), ...data.risks.slice(0, 1)];
+
+  return (
+    <motion.div
+      key="simple-overview"
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0 }}
+      className="simple-report"
+    >
+      <section className={`simple-decision-hero ${toneClass}`}>
+        <div className="simple-decision-topline">
+          <span>{ai ? "AI answer using verified data" : "Answer from verified data"}</span>
+          <span>{money(data.quote.price)} now</span>
+        </div>
+        <div className="simple-hero-layout">
+          <div className="simple-hero-copy">
+            <p className="simple-decision-question">Is this a good time to buy?</p>
+            <h2>{action.label}</h2>
+            <p className="simple-decision-reason">{reason}</p>
+          </div>
+          <div className="simple-overall-gauge" role="img" aria-label={`Overall AI signal ${overallGaugeScore} out of 5`}>
+            <div className="simple-overall-gauge-visual">
+              <GaugeChart
+                size={140}
+                gap={70}
+                progress={overallGaugeScore * 20}
+                circleWidth={10}
+                progressWidth={10}
+                trackClassName="simple-overall-gauge-track"
+                progressClassName="simple-overall-gauge-progress"
+              />
+              <div><strong>{overallGaugeScore}</strong><span>/5</span></div>
+            </div>
+            <p>Overall signal</p>
+          </div>
+        </div>
+      </section>
+
+      <div className="simple-next-steps">
+        <section>
+          <div className="simple-step-icon"><Clock3 size={19} /></div>
+          <p className="simple-step-label">If you have not bought yet</p>
+          <h3>{action.tone === "positive" ? "Start small" : "Wait for this"}</h3>
+          <p>{buyTiming}</p>
+        </section>
+        <section>
+          <div className="simple-step-icon"><CheckCircle2 size={19} /></div>
+          <p className="simple-step-label">If you already own it</p>
+          <h3>How long to hold</h3>
+          <p>{data.entryPlan.holdingPeriod}</p>
+        </section>
+      </div>
+
+      {signals ? (
+        <section className="simple-reasons-panel">
+          <div className="simple-section-heading">
+            <div>
+              <p>Why this answer</p>
+              <h3>Only the three signals that matter most</h3>
+            </div>
+            <Badge className="simple-confidence-badge">AI confidence {ai?.evidenceConfidence}%</Badge>
+          </div>
+          <div className="simple-signal-grid">
+            {signals.map(([label, signal]) => {
+              const signalTone = signal.score >= 4
+                ? "simple-signal-positive"
+                : signal.score <= 2
+                  ? "simple-signal-negative"
+                  : "simple-signal-balanced";
+              return (
+              <article key={label} className={signalTone}>
+                <p className="simple-signal-title">{label}</p>
+                <div className="simple-signal-gauge" aria-label={`${label} signal ${signal.score} out of 5`}>
+                  <GaugeChart
+                    size={128}
+                    gap={72}
+                    progress={signal.score * 20}
+                    circleWidth={9}
+                    progressWidth={9}
+                    trackClassName="simple-signal-gauge-track"
+                    progressClassName="simple-signal-gauge-progress"
+                  />
+                  <div className="simple-signal-score">
+                    <strong>{signal.score}</strong><span>/5</span>
+                  </div>
+                </div>
+                <p className="simple-signal-label">{signal.label}</p>
+                <p className="simple-signal-reason">{signal.rationale}</p>
+              </article>
+              );
+            })}
+          </div>
+        </section>
+      ) : (
+        <section className="simple-reasons-panel">
+          <div className="simple-section-heading"><div><p>Why this answer</p><h3>Most relevant points</h3></div></div>
+          <ul className="simple-bullet-list">{fallbackReasons.map((item) => <li key={item}>{item}</li>)}</ul>
+        </section>
+      )}
+
+      {ai && (
+        <section className="simple-accuracy-panel">
+          <ShieldAlert size={21} />
+          <div>
+            <p className="simple-step-label">How accurate is the AI?</p>
+            <h3>Accuracy is not measured yet</h3>
+            <p>{ai.evidenceConfidence}% is the AI&apos;s confidence in the available evidence, not a {ai.evidenceConfidence}% chance that this prediction will be correct. Proven accuracy requires comparing past calls with later outcomes.</p>
+          </div>
+        </section>
+      )}
+
+      <section className="simple-review-strip">
+        <div>
+          <p className="simple-step-label">Review earlier if</p>
+          <p>{data.entryPlan.reviewOrExit.slice(0, 2).join(" · ")}</p>
+        </div>
+        <ShieldAlert size={21} />
+      </section>
+
+      {ai && data.ruleBased && (
+        <details className="simple-verified-details">
+          <summary>See the verified calculation</summary>
+          <p><strong>{data.ruleBased.decision.label}.</strong> {data.ruleBased.decision.rationale}</p>
+        </details>
+      )}
+      <p className="simple-disclaimer">This is a general research view, not a guaranteed return or personalised financial advice.</p>
+    </motion.div>
+  );
+}
+
 export function Dashboard({
   data,
   onBack,
@@ -102,6 +261,7 @@ export function Dashboard({
   onSelect: (stock: Instrument) => void;
 }) {
   const [tab, setTab] = useState<Tab>("Overview");
+  const showLegacyOverview: boolean = false;
   const [period, setPeriod] = useState<keyof typeof periods>("1Y");
   const positive = data.quote.change >= 0;
   const chartData = useMemo(() => {
@@ -252,7 +412,7 @@ export function Dashboard({
   return (
     <main className="analysis-surface app-surface min-h-screen text-slate-950">
       <header className="analysis-header">
-        <div className="mx-auto max-w-6xl px-5 pb-3 pt-4 sm:px-8 sm:pt-5">
+        <div className="w-full max-w-none px-5 pb-3 pt-4 sm:px-8 sm:pt-5">
           <div className="flex items-center justify-between gap-4">
             <div className="flex min-w-0 items-center gap-3">
               <Button
@@ -308,9 +468,10 @@ export function Dashboard({
           </nav>
         </div>
       </header>
-      <div className="mx-auto max-w-6xl px-5 py-8 sm:px-8 sm:py-10">
+      <div className="w-full max-w-none px-5 py-8 sm:px-8 sm:py-10">
         <AnimatePresence mode="wait">
-          {tab === "Overview" && (
+          {tab === "Overview" && <BeginnerStockOverview data={data} />}
+          {showLegacyOverview && tab === "Overview" && (
             <motion.div
               key="overview"
               initial={{ opacity: 0, y: 8 }}
@@ -492,81 +653,114 @@ export function Dashboard({
                         )}
                       </div>
                     </div>
-                  ) : (
-                    <>
-                      <div className="flex flex-wrap items-start justify-between gap-4">
-                        <div>
-                          <p className="decision-eyebrow text-xs font-bold uppercase tracking-[.15em]">
-                            {decisionView === "ai" ? "AI buy suitability" : "Verified-data decision"}
-                          </p>
-                          <h3 className="decision-title mt-2 text-2xl font-bold">
-                            {decisionView === "ai" && buyAssessment
-                              ? buyAssessment.action
-                              : visibleDecision.label}
-                          </h3>
-                          <p className="decision-copy mt-2 max-w-3xl text-sm font-medium leading-6">
-                            {decisionView === "ai" && buyAssessment
-                              ? buyAssessment.rationale
-                              : visibleDecision.rationale}
-                          </p>
-                        </div>
-                        <Badge className="decision-score">
-                          {decisionView === "ai" && ai
-                            ? aiEvidenceLabel
-                            : `Score ${data.score}/100`}
-                        </Badge>
-                      </div>
-                    </>
-                  )}
-                {decisionView === "ai" && buyAssessment && (
-                  <div className="mt-6 border-t border-current/15 pt-5">
-                    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                      <p className="text-xs font-bold uppercase tracking-wide">
-                        Why the app reached this decision
-                      </p>
-                      <span
-                        className={`buy-overall-status ${
-                          buyAssessment.overallSuitability === "Suitable"
-                            ? "buy-check-supportive"
-                            : buyAssessment.overallSuitability === "Mixed"
-                              ? "buy-check-mixed"
-                              : buyAssessment.overallSuitability === "Not suitable"
-                                ? "buy-check-weak"
-                                : "buy-check-unavailable"
-                        }`}
-                      >
-                        Overall: {buyAssessment.overallSuitability}
-                      </span>
-                    </div>
-                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                      {(
-                        [
-                          ["Fundamentals", "fundamentals"],
-                          ["Valuation", "valuation"],
-                          ["Price trend", "priceTrend"],
-                          ["Risk", "risk"],
-                          ["Ownership", "ownership"],
-                          ["News", "news"],
-                        ] as const
-                      ).map(([label, key]) => {
-                        const check = buyAssessment.checks[key];
-                        return (
-                          <section className="buy-check-card" key={key}>
-                            <div className="flex items-center justify-between gap-2">
-                              <p className="text-xs font-bold">{label}</p>
-                              <span className={`buy-check-status ${buyCheckTone[check.status]}`}>
-                                {check.status}
-                              </span>
-                            </div>
-                            <p className="mt-2 text-xs leading-5 opacity-80">
-                              {check.summary}
+                  ) : decisionView === "ai" && buyAssessment ? (
+                    <div className="ai-prediction-layout">
+                      <div className="ai-prediction-heading">
+                        <div className="flex flex-wrap items-start justify-between gap-4">
+                          <div>
+                            <p className="decision-eyebrow text-xs font-bold uppercase tracking-[.15em]">
+                              AI prediction
                             </p>
-                          </section>
-                        );
-                      })}
+                            <h3 className="decision-title mt-2 text-2xl font-bold sm:text-3xl">
+                              Three signals, one clear decision
+                            </h3>
+                            <p className="decision-copy mt-2 max-w-2xl text-sm font-medium leading-6">
+                              Each gauge is predicted from the supplied market, valuation, and company data.
+                            </p>
+                          </div>
+                          <Badge className="decision-score">{aiEvidenceLabel}</Badge>
+                        </div>
+                      </div>
+                      <div className="ai-gauge-grid">
+                        {(
+                          [
+                            ["Performance", "performance", TrendingUp],
+                            ["Valuation", "valuation", BarChart3],
+                            ["Earnings", "earnings", Building2],
+                          ] as const
+                        ).map(([label, key, Icon]) => {
+                          const prediction = buyAssessment.predictions[key];
+                          const gaugeTone = prediction.score >= 4
+                            ? "ai-gauge-positive"
+                            : prediction.score <= 2
+                              ? "ai-gauge-negative"
+                              : "ai-gauge-balanced";
+                        return (
+                            <section className={`ai-gauge-card ${gaugeTone}`} key={key}>
+                              <div className="ai-gauge-label">
+                                <Icon size={16} aria-hidden="true" />
+                                <span>{label}</span>
+                              </div>
+                              <div
+                                className="ai-gauge-visual"
+                                role="img"
+                                aria-label={`${label} prediction ${prediction.score} out of 5, ${prediction.label}`}
+                              >
+                                <GaugeChart
+                                  size={132}
+                                  gap={72}
+                                  progress={prediction.score * 20}
+                                  circleWidth={10}
+                                  progressWidth={10}
+                                  trackClassName="ai-gauge-track"
+                                  progressClassName="ai-gauge-progress"
+                                />
+                                <div className="ai-gauge-number">
+                                  <strong>{prediction.score}</strong>
+                                  <span>/5</span>
+                                </div>
+                              </div>
+                              <p className="ai-gauge-rating">{prediction.label}</p>
+                              <p className="ai-gauge-reason">{prediction.rationale}</p>
+                            </section>
+                          );
+                        })}
+                      </div>
+                      <section className="ai-action-result">
+                        <div className="ai-action-kicker">
+                          <Sparkles size={16} aria-hidden="true" />
+                          AI result
+                        </div>
+                        <div className="ai-action-copy">
+                          <div>
+                            <h4>{buyAssessment.action}</h4>
+                            <p>{buyAssessment.rationale}</p>
+                          </div>
+                          <span
+                            className={`buy-overall-status ${
+                              buyAssessment.overallSuitability === "Suitable"
+                                ? "buy-check-supportive"
+                                : buyAssessment.overallSuitability === "Mixed"
+                                  ? "buy-check-mixed"
+                                  : buyAssessment.overallSuitability === "Not suitable"
+                                    ? "buy-check-weak"
+                                    : "buy-check-unavailable"
+                            }`}
+                          >
+                            {buyAssessment.overallSuitability}
+                          </span>
+                        </div>
+                      </section>
+                      <p className="ai-prediction-note">
+                        AI prediction based on available evidence, not a guaranteed return or personalised advice.
+                      </p>
                     </div>
-                  </div>
-                )}
+                  ) : (
+                    <div className="flex flex-wrap items-start justify-between gap-4">
+                      <div>
+                        <p className="decision-eyebrow text-xs font-bold uppercase tracking-[.15em]">
+                          Verified-data decision
+                        </p>
+                        <h3 className="decision-title mt-2 text-2xl font-bold">
+                          {visibleDecision.label}
+                        </h3>
+                        <p className="decision-copy mt-2 max-w-3xl text-sm font-medium leading-6">
+                          {visibleDecision.rationale}
+                        </p>
+                      </div>
+                      <Badge className="decision-score">Score {data.score}/100</Badge>
+                    </div>
+                  )}
                 </motion.section>
               </div>
               <section>
