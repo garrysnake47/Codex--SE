@@ -20,12 +20,12 @@ export function ConnectionScreen({ onConnected, onDemo }: { onConnected: () => v
   return <main className="app-surface relative min-h-screen overflow-hidden bg-[#F7F8FA] text-[#18181B]">
     <LightLines gradientFrom="#F7F8FA" gradientTo="#F7F8FA" lightColor="#9AA0AA" lineColor="#9AA0AA" linesOpacity={.012} lightsOpacity={.06} speedMultiplier={.22} className="pointer-events-none opacity-30 dark:opacity-[.06]"/>
     <motion.nav className="relative border-b border-[#30343B] bg-[#18181B] text-[#F7F8FA]" initial={{ opacity: 0, y: -14 }} animate={{ opacity: 1, y: 0 }}>
-      <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 sm:px-8">
+      <div className="flex w-full max-w-none items-center justify-between px-5 py-4 sm:px-8">
         <div className="flex items-center gap-3"><motion.div initial={{ scale: .85 }} animate={{ scale: 1 }} transition={{ delay: .2 }}><BrandMark/></motion.div><div><div className="text-sm font-semibold tracking-[-.01em]">FinSight</div><div className="hidden text-xs font-normal text-slate-400 sm:block">Investment research</div></div></div>
         <div className="flex items-center gap-5"><span className="hidden text-xs font-normal text-slate-300 sm:block">Indian market research</span><ThemeToggle/></div>
       </div>
     </motion.nav>
-    <div className="relative mx-auto grid min-h-[calc(100vh-73px)] max-w-7xl gap-12 px-5 py-12 sm:px-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(380px,.72fr)] lg:items-center lg:gap-20 lg:py-16">
+    <div className="relative grid min-h-[calc(100vh-73px)] w-full max-w-none gap-12 px-5 py-12 sm:px-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(380px,.72fr)] lg:items-center lg:gap-20 lg:py-16">
       <section className="relative">
         <motion.div className="mb-6 text-sm font-medium text-slate-500" initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: .2 }}>Clear, evidence-based investing</motion.div>
         <h1 className="max-w-4xl font-display text-[clamp(2.75rem,5vw,5.5rem)] font-semibold leading-[1.02] tracking-[-.04em]"><TextReveal>See the signal. Study the business.</TextReveal></h1>

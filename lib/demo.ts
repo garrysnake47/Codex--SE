@@ -56,6 +56,44 @@ export function getDemoAnalysis(instrument = demoInstruments[0]) {
       model: "demo-preview",
       evidenceConfidence: Math.min(75, analysis.confidence),
       provider: "Demo" as const,
+      buyAssessment: {
+        action: analysis.decision.label === "Consider gradually"
+          ? "Consider buying gradually" as const
+          : analysis.decision.label === "Avoid for now"
+            ? "Avoid buying for now" as const
+            : "Wait for better conditions" as const,
+        overallSuitability: analysis.decision.tone === "positive"
+          ? "Suitable" as const
+          : analysis.decision.tone === "negative"
+            ? "Not suitable" as const
+            : "Mixed" as const,
+        rationale: analysis.decision.rationale,
+        predictions: {
+          performance: {
+            score: analysis.indicators.trend === "Upward" ? 4 : analysis.indicators.trend === "Downward" ? 2 : 3,
+            label: analysis.indicators.trend === "Upward" ? "Strong" as const : analysis.indicators.trend === "Downward" ? "Weak" as const : "Balanced" as const,
+            rationale: `The sample price history is ${analysis.indicators.trend.toLowerCase()}, which shapes the near-term momentum outlook.`,
+          },
+          valuation: {
+            score: instrument.symbol === "INFY" ? 4 : instrument.symbol === "RELIANCE" ? 2 : 2,
+            label: instrument.symbol === "INFY" ? "Strong" as const : "Weak" as const,
+            rationale: instrument.symbol === "INFY" ? "The sample price multiple is close to its sector comparison." : "The sample price multiple is above its sector comparison.",
+          },
+          earnings: {
+            score: analystBrief.cashConversion >= 1 && analystBrief.roce >= 15 ? 5 : analystBrief.cashConversion >= .8 ? 3 : 2,
+            label: analystBrief.cashConversion >= 1 && analystBrief.roce >= 15 ? "Very strong" as const : analystBrief.cashConversion >= .8 ? "Balanced" as const : "Weak" as const,
+            rationale: "The sample profit, cash generation, and capital-return figures are combined into this earnings-quality view.",
+          },
+        },
+        checks: {
+          fundamentals: { status: "Mixed" as const, summary: analystBrief.biggestReason },
+          valuation: { status: instrument.symbol === "INFY" ? "Supportive" as const : "Weak" as const, summary: "Compared with the sample sector valuation." },
+          priceTrend: { status: analysis.indicators.trend === "Upward" ? "Supportive" as const : "Mixed" as const, summary: "Based on the sample price trend." },
+          risk: { status: "Mixed" as const, summary: "Sample price movement still carries normal market risk." },
+          ownership: { status: "Unavailable" as const, summary: "Demo ownership evidence is incomplete." },
+          news: { status: "Unavailable" as const, summary: "Live news is unavailable in demo mode." },
+        },
+      },
       usage: { inputTokens: 0, cachedInputTokens: 0, cacheWriteTokens: 0, outputTokens: 0, reasoningTokens: 0, totalTokens: 0 },
       newsAssessment: {
         sentiment: "No reliable news" as const,
